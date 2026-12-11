@@ -1,0 +1,6 @@
+# Chaque projet est relu par son équipe ; la lib partagée par les trois.
+/projects/shared/          @equipe-a @equipe-b @equipe-c
+/projects/acquirer-web/    @equipe-a
+/projects/switch-console/  @equipe-b
+/projects/cardholder-app/  @equipe-c
+/e2e/                      @equipe-a @equipe-b @equipe-c
