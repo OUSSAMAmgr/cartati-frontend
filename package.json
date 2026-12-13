@@ -1,0 +1,48 @@
+{
+  "name": "cartati-frontend",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Frontend commun CARTATI (équipes A, B et C) : workspace Angular 18 multi-projets",
+  "engines": {
+    "node": ">=20.11.1"
+  },
+  "scripts": {
+    "ng": "ng",
+    "build": "ng build",
+    "test": "jest",
+    "test:ci": "jest --ci --coverage",
+    "lint": "ng lint",
+    "e2e": "playwright test --config e2e/playwright.config.ts"
+  },
+  "dependencies": {
+    "@angular/animations": "^18.2.0",
+    "@angular/cdk": "^18.2.0",
+    "@angular/common": "^18.2.0",
+    "@angular/compiler": "^18.2.0",
+    "@angular/core": "^18.2.0",
+    "@angular/forms": "^18.2.0",
+    "@angular/material": "^18.2.0",
+    "@angular/platform-browser": "^18.2.0",
+    "@angular/platform-browser-dynamic": "^18.2.0",
+    "@angular/router": "^18.2.0",
+    "rxjs": "~7.8.0",
+    "tslib": "^2.3.0",
+    "zone.js": "~0.14.10"
+  },
+  "devDependencies": {
+    "@angular-devkit/build-angular": "^18.2.0",
+    "@angular/cli": "^18.2.21",
+    "@angular/compiler-cli": "^18.2.0",
+    "@playwright/test": "^1.49.0",
+    "@types/jest": "^29.5.14",
+    "@types/node": "^20.17.0",
+    "angular-eslint": "18.4.3",
+    "eslint": "^9.15.0",
+    "jest": "^29.7.0",
+    "jest-environment-jsdom": "^29.7.0",
+    "jest-preset-angular": "~14.4.2",
+    "ng-packagr": "^18.2.0",
+    "typescript": "~5.5.2",
+    "typescript-eslint": "8.16.0"
+  }
+}
