@@ -14,3 +14,17 @@ Workspace Angular CLI multi-projets (Angular 18), créé au lot L18.
 Règles : aucun appel HTTP écrit à la main (clients générés), montants en centimes (jamais de float),
 PAN jamais stocké, `transactionId` généré à l'ouverture de la page de paiement.
 Le détail des écrans est dans `docs/plan/PLAN.md` (dossier de pilotage), section « Frontend et application mobile ».
+
+## Démarrage
+```bash
+npm ci                     # Node 20+ (Angular 18.2)
+npm test                   # Jest : lib shared et applications
+npm run lint               # ESLint (angular-eslint)
+npx ng build shared        # lib @cartati/shared (ng-packagr)
+npm run e2e                # Playwright contre la stack de cartati-socle (GATEWAY_URL, défaut http://localhost:8080)
+```
+
+## Outillage du workspace
+- Workspace Angular CLI sans application racine (`ng new --create-application=false`), projets dans `projects/`.
+- Angular Material, Jest (`jest-preset-angular`, configuration unique `jest.config.js`), ESLint, Playwright (`e2e/`).
+- `@cartati/shared` est résolu vers ses sources (`tsconfig.json`, `paths`) : une application n'attend pas le build de la lib.
