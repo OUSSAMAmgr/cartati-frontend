@@ -1,0 +1,11 @@
+export * from './checkout.service';
+import { CheckoutService } from './checkout.service';
+export * from './merchants.service';
+import { MerchantsService } from './merchants.service';
+export * from './payments.service';
+import { PaymentsService } from './payments.service';
+export * from './refunds.service';
+import { RefundsService } from './refunds.service';
+export * from './statements.service';
+import { StatementsService } from './statements.service';
+export const APIS = [CheckoutService, MerchantsService, PaymentsService, RefundsService, StatementsService];
