@@ -1,0 +1,196 @@
+<section class="ct-page checkout">
+  <h1>Paiement</h1>
+
+  @if (flow.session(); as session) {
+    @if (flow.view().kind !== 'result') {
+      <mat-card appearance="outlined" class="summary" data-testid="checkout-summary">
+        <mat-card-content>
+          <div class="summary-row">
+            <span>{{ session.merchantName }}</span>
+            <strong class="ct-amount amount" data-testid="checkout-amount">{{ session.amount | money: session.currency }}</strong>
+          </div>
+          <div class="meta">
+            Commande {{ session.orderReference }} · Transaction
+            <code data-testid="transaction-id">{{ session.transactionId }}</code>
+          </div>
+        </mat-card-content>
+      </mat-card>
+    }
+  }
+
+  @switch (flow.view().kind) {
+    @case ('opening') {
+      <div class="center" data-testid="checkout-opening">
+        <mat-spinner diameter="40" />
+        <p>Ouverture de la page de paiement sécurisée…</p>
+      </div>
+    }
+
+    @case ('form') {
+      <ng-container *ngTemplateOutlet="cardForm" />
+    }
+    @case ('submitting') {
+      <ng-container *ngTemplateOutlet="cardForm" />
+    }
+
+    @case ('otp') {
+      <mat-card appearance="outlined" data-testid="checkout-otp">
+        <mat-card-content>
+          <p>Un code de confirmation a été envoyé par SMS au titulaire de la carte.</p>
+        </mat-card-content>
+        <mat-card-actions align="end">
+          <button mat-flat-button type="button" (click)="flow.reopenOtp()">Saisir le code</button>
+        </mat-card-actions>
+      </mat-card>
+    }
+
+    @case ('pending') {
+      @if (flow.view(); as view) {
+        @if (view.kind === 'pending') {
+          <mat-card appearance="outlined" class="pending" data-testid="checkout-pending" role="status">
+            <mat-card-content>
+              <h2>Paiement en attente</h2>
+              <p>{{ pendingMessage(view.payment) }}</p>
+              <p>Ne payez pas une seconde fois : cette page affichera la réponse dès qu'elle sera connue.</p>
+              @if (view.exhausted) {
+                <p class="warn">La banque n'a toujours pas répondu. Vous pouvez vérifier de nouveau plus tard.</p>
+              } @else {
+                <mat-progress-bar mode="indeterminate" />
+              }
+            </mat-card-content>
+            @if (view.exhausted) {
+              <mat-card-actions align="end">
+                <button mat-flat-button type="button" (click)="flow.checkAgain()">Vérifier à nouveau</button>
+              </mat-card-actions>
+            }
+          </mat-card>
+        }
+      }
+    }
+
+    @case ('result') {
+      @if (flow.view(); as view) {
+        @if (view.kind === 'result') {
+          @if (approved(view.payment)) {
+            <mat-card appearance="outlined" class="result ok" data-testid="checkout-result" data-outcome="accepted" role="status">
+              <mat-card-content>
+                <h2>Paiement accepté</h2>
+                <dl>
+                  <dt>Montant</dt>
+                  <dd class="ct-amount">{{ view.payment.amount | money: view.payment.currency }}</dd>
+                  <dt>Carte</dt>
+                  <dd>{{ view.payment.maskedPan | maskPan }}</dd>
+                  <dt>Code d'autorisation</dt>
+                  <dd data-testid="authorization-code">{{ view.payment.authorizationCode }}</dd>
+                  <dt>Transaction</dt>
+                  <dd><code>{{ view.payment.transactionId }}</code></dd>
+                </dl>
+              </mat-card-content>
+              <mat-card-actions align="end">
+                <a mat-flat-button routerLink="/shop">Retour à la boutique</a>
+              </mat-card-actions>
+            </mat-card>
+          } @else {
+            <mat-card appearance="outlined" class="result ko" data-testid="checkout-result" data-outcome="refused" role="alert">
+              <mat-card-content>
+                @if (view.payment.status === 'ANNULEE') {
+                  <h2>Paiement annulé</h2>
+                  <p>La banque n'a pas répondu à temps : le paiement a été annulé et vous n'avez pas été débité.</p>
+                } @else {
+                  <h2>Paiement refusé</h2>
+                  <p data-testid="refusal-message">{{ refusalMessage(view.payment) }}</p>
+                }
+                <p class="meta">Transaction <code>{{ view.payment.transactionId }}</code></p>
+              </mat-card-content>
+              <mat-card-actions align="end">
+                <a mat-button routerLink="/shop/cart">Modifier le panier</a>
+                <button mat-flat-button type="button" (click)="newPayment()" data-testid="retry-payment">Payer avec une autre carte</button>
+              </mat-card-actions>
+            </mat-card>
+          }
+        }
+      }
+    }
+
+    @case ('expired') {
+      @if (flow.view(); as view) {
+        @if (view.kind === 'expired') {
+          <mat-card appearance="outlined" class="result ko" role="alert" data-testid="checkout-expired">
+            <mat-card-content><p>{{ view.message }}</p></mat-card-content>
+            <mat-card-actions align="end">
+              <button mat-flat-button type="button" (click)="newPayment()">Recommencer le paiement</button>
+            </mat-card-actions>
+          </mat-card>
+        }
+      }
+    }
+
+    @case ('blocked') {
+      @if (flow.view(); as view) {
+        @if (view.kind === 'blocked') {
+          <mat-card appearance="outlined" data-testid="checkout-blocked" role="alert">
+            <mat-card-content><p>{{ view.message }}</p></mat-card-content>
+            <mat-card-actions align="end">
+              @if (view.reason === 'error') {
+                <button mat-button type="button" (click)="flow.start()">Réessayer</button>
+              }
+              <a mat-flat-button routerLink="/shop">Retour à la boutique</a>
+            </mat-card-actions>
+          </mat-card>
+        }
+      }
+    }
+  }
+</section>
+
+<ng-template #cardForm>
+  <mat-card appearance="outlined">
+    <form [formGroup]="form" (ngSubmit)="pay()" novalidate data-testid="card-form">
+      <mat-card-content class="fields">
+        @if (flow.error(); as error) {
+          <p class="form-error" role="alert" data-testid="checkout-error">{{ error }}</p>
+        }
+        <mat-form-field appearance="outline" class="full">
+          <mat-label>Numéro de carte</mat-label>
+          <input matInput formControlName="pan" inputmode="numeric" autocomplete="cc-number" maxlength="23" data-testid="pan" />
+          @if (form.controls.pan.hasError('required')) {
+            <mat-error>Numéro de carte obligatoire</mat-error>
+          } @else if (form.controls.pan.hasError('pan')) {
+            <mat-error>Numéro de carte invalide</mat-error>
+          }
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Expiration (MM/AA)</mat-label>
+          <input matInput formControlName="expiry" autocomplete="cc-exp" placeholder="MM/AA" maxlength="7" data-testid="expiry" />
+          @if (form.controls.expiry.hasError('required')) {
+            <mat-error>Date d'expiration obligatoire</mat-error>
+          } @else if (form.controls.expiry.getError('expiry') === 'expired') {
+            <mat-error>Carte expirée</mat-error>
+          } @else if (form.controls.expiry.hasError('expiry')) {
+            <mat-error>Format MM/AA</mat-error>
+          }
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Cryptogramme (CVV)</mat-label>
+          <input matInput formControlName="cvv" type="password" inputmode="numeric" autocomplete="cc-csc" maxlength="4" data-testid="cvv" />
+          @if (form.controls.cvv.invalid) {
+            <mat-error>3 ou 4 chiffres</mat-error>
+          }
+        </mat-form-field>
+      </mat-card-content>
+      @if (flow.view().kind === 'submitting') {
+        <mat-progress-bar mode="indeterminate" />
+      }
+      <mat-card-actions align="end">
+        <a mat-button routerLink="/shop/cart">Retour au panier</a>
+        <button mat-flat-button type="submit" [disabled]="flow.view().kind === 'submitting'" data-testid="pay-button">
+          @if (flow.session(); as session) {
+            Payer {{ session.amount | money: session.currency }}
+          } @else {
+            Payer
+          }
+        </button>
+      </mat-card-actions>
+    </form>
+  </mat-card>
+</ng-template>
