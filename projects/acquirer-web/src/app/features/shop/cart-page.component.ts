@@ -3,6 +3,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { RouterLink } from '@angular/router';
 import { MoneyPipe } from '@cartati/shared';
+import { ShopConfigService } from '../../core/shop-config';
 import { CartStore, MAX_QUANTITY } from './cart.store';
 
 @Component({
@@ -77,6 +78,11 @@ import { CartStore, MAX_QUANTITY } from './cart.store';
           </mat-card-content>
           <mat-card-actions align="end">
             <a mat-button routerLink="/shop">Continuer mes achats</a>
+            @if (shop.canCheckout()) {
+              <a mat-flat-button routerLink="/shop/checkout" data-testid="checkout-button">Payer</a>
+            } @else {
+              <span class="no-checkout">Paiement non configuré pour cette boutique</span>
+            }
           </mat-card-actions>
         </mat-card>
       }
@@ -103,6 +109,11 @@ import { CartStore, MAX_QUANTITY } from './cart.store';
       font-weight: 700;
       font-size: 18px;
     }
+    .no-checkout {
+      color: #5f6368;
+      font-size: 13px;
+      padding: 0 8px;
+    }
     .empty p {
       margin-top: 0;
     }
@@ -110,5 +121,6 @@ import { CartStore, MAX_QUANTITY } from './cart.store';
 })
 export class CartPageComponent {
   protected readonly cart = inject(CartStore);
+  protected readonly shop = inject(ShopConfigService);
   protected readonly maxQuantity = MAX_QUANTITY;
 }
