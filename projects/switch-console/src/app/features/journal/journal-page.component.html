@@ -1,0 +1,121 @@
+<section class="ct-page wide-page">
+  <h1>Journal des transactions</h1>
+
+  <form [formGroup]="form" (ngSubmit)="apply()" class="filters" data-testid="journal-filters">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="wide">
+      <mat-label>Transaction (UUID)</mat-label>
+      <input matInput formControlName="transactionId" spellcheck="false" data-testid="filter-tx" />
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Statut</mat-label>
+      <mat-select formControlName="status" data-testid="filter-status">
+        <mat-option value="">Tous</mat-option>
+        @for (status of statuses; track status) {
+          <mat-option [value]="status">{{ statusLabel(status) }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Émetteur</mat-label>
+      <input matInput formControlName="issuerId" spellcheck="false" data-testid="filter-issuer" />
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Commerçant</mat-label>
+      <input matInput formControlName="merchantId" spellcheck="false" data-testid="filter-merchant" />
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Du (UTC)</mat-label>
+      <input matInput type="date" formControlName="from" data-testid="filter-from" />
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Au (UTC)</mat-label>
+      <input matInput type="date" formControlName="to" data-testid="filter-to" />
+    </mat-form-field>
+    <div class="actions">
+      <button mat-flat-button color="primary" type="submit" data-testid="filter-apply">Rechercher</button>
+      <button mat-button type="button" (click)="reset()">Effacer</button>
+    </div>
+  </form>
+  @for (message of formErrors(); track message) {
+    <p class="error" role="alert" data-testid="filter-error">{{ message }}</p>
+  }
+
+  @if (loading()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+  @if (error()) {
+    <p class="error" role="alert" data-testid="journal-error">{{ error() }}</p>
+  }
+
+  @if (page(); as result) {
+    @if (result.content.length === 0) {
+      <p class="empty" data-testid="journal-empty">Aucune transaction pour ces critères.</p>
+    } @else {
+      <div class="table-wrap">
+        <table mat-table [dataSource]="result.content" data-testid="journal-table">
+          <ng-container matColumnDef="createdAt">
+            <th mat-header-cell *matHeaderCellDef>Date (UTC)</th>
+            <td mat-cell *matCellDef="let t">{{ t.createdAt | date: 'dd/MM/yyyy HH:mm:ss' : 'UTC' }}</td>
+          </ng-container>
+          <ng-container matColumnDef="transactionId">
+            <th mat-header-cell *matHeaderCellDef>Transaction</th>
+            <td mat-cell *matCellDef="let t" class="tx" data-testid="row-tx">{{ t.transactionId }}</td>
+          </ng-container>
+          <ng-container matColumnDef="amount">
+            <th mat-header-cell *matHeaderCellDef>Montant</th>
+            <td mat-cell *matCellDef="let t" class="ct-amount" data-testid="row-amount">{{ t.amount | money }}</td>
+          </ng-container>
+          <ng-container matColumnDef="status">
+            <th mat-header-cell *matHeaderCellDef>Statut</th>
+            <td mat-cell *matCellDef="let t">
+              <span [class]="'status-' + t.status" data-testid="row-status">{{ statusLabel(t.status) }}</span>
+              @if (outcomeLabel(t); as outcome) {
+                <div class="muted" data-testid="row-outcome">{{ outcome }}</div>
+              }
+            </td>
+          </ng-container>
+          <ng-container matColumnDef="issuerId">
+            <th mat-header-cell *matHeaderCellDef>Émetteur</th>
+            <td mat-cell *matCellDef="let t">{{ t.issuerId ?? '—' }}</td>
+          </ng-container>
+          <ng-container matColumnDef="merchantId">
+            <th mat-header-cell *matHeaderCellDef>Commerçant</th>
+            <td mat-cell *matCellDef="let t">{{ t.merchantId ?? '—' }}</td>
+          </ng-container>
+          <ng-container matColumnDef="channel">
+            <th mat-header-cell *matHeaderCellDef>Canal</th>
+            <td mat-cell *matCellDef="let t">{{ t.channel }}</td>
+          </ng-container>
+          <ng-container matColumnDef="maskedPan">
+            <th mat-header-cell *matHeaderCellDef>Carte</th>
+            <td mat-cell *matCellDef="let t" data-testid="row-pan">{{ t.maskedPan ?? '—' }}</td>
+          </ng-container>
+          <ng-container matColumnDef="latency">
+            <th mat-header-cell *matHeaderCellDef>Latence émetteur</th>
+            <td mat-cell *matCellDef="let t" class="ct-amount" data-testid="row-latency">{{ latencyLabel(t) }}</td>
+          </ng-container>
+          <ng-container matColumnDef="reversal">
+            <th mat-header-cell *matHeaderCellDef>Reversal</th>
+            <td mat-cell *matCellDef="let t" data-testid="row-reversal">{{ reversalLabel(t) }}</td>
+          </ng-container>
+          <ng-container matColumnDef="trace">
+            <th mat-header-cell *matHeaderCellDef>Trace</th>
+            <td mat-cell *matCellDef="let t">
+              <a [href]="traceUrl(t)" target="_blank" rel="noopener noreferrer" data-testid="row-trace">Jaeger</a>
+            </td>
+          </ng-container>
+          <tr mat-header-row *matHeaderRowDef="columns"></tr>
+          <tr mat-row *matRowDef="let row; columns: columns" [attr.data-testid]="'journal-row-' + row.transactionId"></tr>
+        </table>
+      </div>
+    }
+    <mat-paginator
+      [length]="result.totalElements"
+      [pageIndex]="result.page"
+      [pageSize]="result.size"
+      [pageSizeOptions]="pageSizes"
+      (page)="onPage($event)"
+      aria-label="Pages du journal"
+    />
+  }
+</section>

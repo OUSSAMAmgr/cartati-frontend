@@ -68,6 +68,9 @@ export const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   DATE_COMPENSATION_INVALIDE: 'Date de compensation invalide.',
   FICHIER_INCONNU: 'Fichier de compensation introuvable.',
   FICHIER_INVALIDE: 'Fichier de compensation invalide.',
+  // Console du switch (codes du switch-service absents du contrat)
+  COMPENSATION_ECHOUEE: 'La production du fichier de compensation a échoué.',
+  MODE_PANNE_INVALIDE: 'Panne refusée : émetteur inconnu, ou délai manquant pour une banque lente.',
   // Portefeuille (token-service)
   TOKEN_INCONNU: 'Carte du portefeuille inconnue.',
   TOKEN_INACTIF: "Cette carte n'est plus active dans le portefeuille.",
