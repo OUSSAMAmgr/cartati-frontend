@@ -46,18 +46,28 @@ export interface CardActions {
   /** Seul un blocage temporaire se lève ; une opposition est définitive (409 OPPOSITION_DEFINITIVE) */
   readonly canUnblock: boolean;
   readonly canChangeLimits: boolean;
+  /** Recharge depuis un compte courant : prépayée active */
+  readonly canTopUp: boolean;
+  /** Clôture d'une prépayée (solde remboursé) ou révocation d'une virtuelle ; une classique ne se clôture pas */
+  readonly canClose: boolean;
 }
 
-/** Actions proposées selon l'état de la carte (règles de l'entité Card de l'émetteur, qui reste juge). */
+/**
+ * Actions proposées selon l'état de la carte (règles de l'entité Card de l'émetteur, qui reste juge).
+ * Virtuelle : ni opposition ni plafonds (son montant maximum en tient lieu) ; on la révoque.
+ */
 export function cardActions(card: CardResponse | null): CardActions {
   const active = card?.status === CardResponseStatusEnum.ACTIVE;
   const temporarilyBlocked =
     card?.status === CardResponseStatusEnum.BLOCKED && card.blockReason === CardResponseBlockReasonEnum.TEMPORARY;
+  const virtual = card?.type === CardResponseTypeEnum.VIRTUAL;
   return {
     canBlock: active,
-    canOppose: active || temporarilyBlocked,
+    canOppose: !virtual && (active || temporarilyBlocked),
     canUnblock: temporarilyBlocked,
-    canChangeLimits: active || card?.status === CardResponseStatusEnum.BLOCKED,
+    canChangeLimits: !virtual && (active || card?.status === CardResponseStatusEnum.BLOCKED),
+    canTopUp: active && card?.type === CardResponseTypeEnum.PREPAID,
+    canClose: !!card && card.type !== CardResponseTypeEnum.CLASSIC && card.status !== CardResponseStatusEnum.CLOSED,
   };
 }
 
