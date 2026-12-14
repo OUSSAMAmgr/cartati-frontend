@@ -26,7 +26,9 @@ test.afterEach(() => {
 
 test.beforeAll(async () => {
   test.setTimeout(120_000);
-  world = await prepareShopWorld(['main']);
+  world = await prepareShopWorld(['main', 'warmup']);
+  // Chemin WALLET switch → token-service préchauffé (budget de 1 s dépassé à froid → BANQUE_INDISPONIBLE)
+  await world.warmUpWallet('warmup');
 });
 
 test.afterAll(async () => world?.dispose());

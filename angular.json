@@ -178,7 +178,10 @@
               "projects/cardholder-app/src/theme/variables.scss",
               "projects/cardholder-app/src/styles.scss"
             ],
-            "scripts": []
+            "scripts": [],
+            "allowedCommonJsDependencies": [
+              "qrcode"
+            ]
           },
           "configurations": {
             "production": {

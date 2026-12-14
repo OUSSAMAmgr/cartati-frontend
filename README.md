@@ -101,7 +101,7 @@ base de code** servie en web (image Nginx, `--build-arg APP=cardholder-app`) et 
 appartient au porteur du JWT) :
 - `/login`, `/change-password` (mot de passe provisoire), `/forbidden` ; blocage après 5 échecs : message
   `ACCOUNT_BLOCKED` de user-service.
-- Onglets `/tabs/home` · `/tabs/operations` · `/tabs/inbox` (chaque onglet garde sa pile d'écrans).
+- Onglets `/tabs/home` · `/tabs/operations` · `/tabs/wallet` · `/tabs/inbox` (chaque onglet garde sa pile d'écrans).
 - **Accueil** : comptes (solde disponible, provisions en cours, plafond KYC d'une prépayée) et cartes (PAN
   masqué, statut), relus à chaque affichage et en tirant vers le bas.
 - **Opérations** : une ligne par `transactionId` (statut, commerçant, montant, code de refus), défilement infini
@@ -111,6 +111,22 @@ appartient au porteur du JWT) :
   vérifié par l'app, maximums de la banque par l'émetteur : `PLAFONDS_INVALIDES`), PAN complet après
   ré-authentification (mot de passe → nouvelle session, JWT de moins de 120 s exigé par l'émetteur), affiché
   30 s puis effacé. Hors ligne : boutons désactivés.
+- **Carte virtuelle** (`/tabs/home/virtual-cards/new`) : compte courant de financement, montant maximum cumulé
+  (≤ 5 000 MAD, vérifié par l'émetteur), usage unique ou durée (30 min à 24 h), commerçant unique facultatif.
+  PAN et CVV affichés **une seule fois** (réponse `no-store`), effacés dès « J'ai noté » ou en quittant l'écran ;
+  création non idempotente : un envoi à la fois, pas de nouvel essai automatique. Détail : usage, montant max,
+  compte à rebours de validité (statut « Expirée » une fois échue), révocation ; ni opposition ni plafonds.
+- **Prépayée** (émise par un agent) : solde, provisions, niveau KYC et plafond de solde, recharge depuis un compte
+  courant (`topupId` généré à l'ouverture, gardé après un échec, renouvelé après un succès : jamais deux
+  recharges), plafond KYC et solde source vérifiés avant l'envoi ; clôture avec virement du solde sur le compte
+  courant choisi.
+- **Portefeuille** (`/tabs/wallet`) : cartes de ce téléphone (tokens du token-service, PAN masqué seulement ;
+  `deviceId` généré une fois et gardé dans le stockage local), ajout d'une carte active (provisioning par
+  l'émetteur : le PAN ne vient jamais sur le téléphone), retrait (token suspendu). Paiement : montant saisi →
+  cryptogramme à usage unique lié au montant (ATC incrémenté) → **QR** (`angularx-qrcode`, canvas) contenant la
+  réponse `Cryptogram` `{token, cryptogram, atc, amount, issuedAt, expiresAt}`, compte à rebours de 60 s mesuré
+  depuis la réception (insensible à l'horloge du téléphone), QR effacé à l'expiration ; contenu copiable (secours
+  de démo : collé dans le terminal).
 - **SMS** : boîte simulée de l'émetteur relue toutes les 5 s tant que l'onglet est affiché (`exhaustMap`, sans
   retry), code OTP mis en avant, grisé après 5 min. L'OTP n'est jamais journalisé ni conservé par l'app.
 
@@ -131,7 +147,13 @@ servi sur une origine autorisée par la gateway (`CORS_ALLOWED_ORIGINS`, 4200 po
 (paiement POS alors refusé `CARTE_BLOQUEE`), débloquer, opposition pour perte ; plafonds (saisie refusée,
 enregistrés, maximum de la banque) et PAN complet après ré-authentification ; SMS d'OTP d'un paiement en ligne
 dans la boîte et paiement « En attente » dans les opérations. Ionic garde les écrans précédents dans le DOM :
-viser l'écran affiché (`.ion-page:not(.ion-page-hidden)`).
+viser l'écran affiché (`.ion-page:not(.ion-page-hidden)`). `cardholder-virtual-prepaid.spec.ts` : virtuelle à usage
+unique créée dans l'app, payée au terminal par l'API (accordée puis refusée : « Utilisée »), révoquée ; prépayée
+(plafond KYC refusé avant l'envoi, recharge, clôture avec remboursement). `cardholder-wallet.spec.ts` (critère du
+lot L22) : carte ajoutée au portefeuille, QR généré pour 87,50 MAD, **image du QR décodée** (pixels du canvas →
+ZXing), présentée au terminal du front A (second navigateur) : acceptée et débitée une fois, puis refusée si
+rejouée ; QR expiré après 60 s (`page.clock`), retrait du portefeuille. Un paiement WALLET jetable préchauffe
+d'abord le chemin switch → token-service (budget de 1 s dépassé à froid).
 
 ## CI et image
 - `.github/workflows/ci.yml` : lint, Jest (couverture), `scripts/check-no-float.sh` (refuse `parseFloat`,
