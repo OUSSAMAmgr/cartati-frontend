@@ -8,7 +8,7 @@ Workspace Angular CLI multi-projets (Angular 18), créé au lot L18.
 | `projects/shared` | A + B + C | clients API générés depuis `cartati-socle/contracts`, interceptors (auth, correlation, idempotency, timeout, retry, error), guards par rôle, pipes `money` / `maskPan`, conversion en centimes, Luhn, traduction des codes de refus |
 | `projects/acquirer-web` | A | boutique + page de paiement + OTP + écran « en attente », terminal (pavé, carte, scan QR), espace commerçant |
 | `projects/cardholder-app` | C | Ionic 8 + Capacitor 6 (web + Android) : comptes, opérations, cartes, opposition, plafonds, virtuelles, prépayée, boîte SMS OTP, portefeuille QR |
-| `projects/switch-console` | B | journal des transactions (PAN masqué), mode panne (TEACHER), circuits, compensation et écarts de réconciliation |
+| `projects/switch-console` | B | journal des transactions (PAN masqué), mode panne (RESILIENCE_TESTER), circuits, compensation et écarts de réconciliation |
 | `e2e/` | A + B + C | Playwright : parcours complet |
 
 Règles : aucun appel HTTP écrit à la main (clients générés), montants en centimes (jamais de float),
@@ -31,7 +31,7 @@ npm run e2e                # Playwright contre la stack de cartati-socle (GATEWA
 
 ## Lib `@cartati/shared`
 - **Clients générés** (openapi-generator 7.10.0, `typescript-angular`) depuis les contrats épinglés
-  (`contracts.version`, actuellement `contracts-v1.6.0`) : `scripts/generate-api.sh` (Java 17+ requis) écrit
+  (`contracts.version`, actuellement `contracts-v2.0.0`) : `scripts/generate-api.sh` (Java 17+ requis) écrit
   `projects/shared/api/<user|acquirer|switch|token|issuer>/`, un point d'entrée secondaire chacun :
   `import { PaymentsService } from '@cartati/shared/api/acquirer'`. Le code généré est versionné ; la CI le
   régénère et échoue s'il diffère. `scripts/contract-operations.mjs` en tire la table des opérations
@@ -152,7 +152,7 @@ appartient au porteur du JWT) :
 npx ng serve switch-console  # http://localhost:4300, /api relayé vers http://localhost:8080 (proxy.conf.json)
 docker run -p 4300:8080 -e GATEWAY_URL=http://host.docker.internal:8080 -e JAEGER_URL=http://localhost:16686 cartati/switch-console
 ```
-Réservée aux rôles **ADMIN** et **TEACHER** (garde `roleGuard`, contrôle réel par la gateway et le switch) ;
+Réservée aux rôles **ADMIN** et **RESILIENCE_TESTER** (garde `roleGuard`, contrôle réel par la gateway et le switch) ;
 l'origine `http://localhost:4300` est dans `CORS_ALLOWED_ORIGINS` de la gateway (socle, CFL-64).
 - **Journal** (`/journal`) : `GET /api/switch/transactions`, filtres dans l'URL (`tx`, `status`, `issuer`, `merchant`,
   `from`/`to` en jours UTC, fin envoyée au lendemain 00:00Z), PAN masqué, code de refus ou motif d'attente, latence
@@ -161,7 +161,7 @@ l'origine `http://localhost:4300` est dans `CORS_ALLOWED_ORIGINS` de la gateway 
   (`/console-config.json`, script `nginx/41-console-config.sh`, http(s) seulement).
 - **Circuits** (`/circuits`) : état Resilience4j par émetteur (taux d'échec et d'appels lents, refus circuit ouvert,
   bulkhead, panne injectée), relu toutes les 3 s (`exhaustMap`).
-- **Mode panne** (`/faults`) : le TEACHER choisit l'émetteur (ou `ALL`) et la panne (`SLOW_BANK` avec délai obligatoire,
+- **Mode panne** (`/faults`) : le RESILIENCE_TESTER (testeur de résilience) choisit l'émetteur (ou `ALL`) et la panne (`SLOW_BANK` avec délai obligatoire,
   `BANK_DOWN`, `LOST_RESPONSE`, `DUPLICATE_MESSAGE`, `NONE`), une durée facultative, et lève toutes les pannes
   (confirmation en deux clics) ; l'ADMIN voit les pannes actives en lecture seule. Effet attendu affiché sous le choix.
 - **Compensation** (`/clearing`) : fichiers (journée, émetteur), production manuelle (jamais rejouée
@@ -179,7 +179,7 @@ E2E_CONSOLE_URL=http://localhost:4300 E2E_ADMIN_PASSWORD=... npm run e2e -- --pr
 ```
 Sans `E2E_BASE_URL`, `E2E_CARDHOLDER_URL` ou `E2E_CONSOLE_URL`, Playwright lance le `ng serve` correspondant ;
 sur une machine chargée, préférer les images Nginx (trois `ng serve` et la stack saturent la machine de dev).
-`switch-console.spec.ts` (projet `console`) : commerçant refusé ; l'enseignant injecte `BANK_DOWN` (SLOW_BANK sans
+`switch-console.spec.ts` (projet `console`) : commerçant refusé ; le testeur de résilience injecte `BANK_DOWN` (SLOW_BANK sans
 délai refusé par le formulaire), un paiement est refusé `BANQUE_INDISPONIBLE` sans débit, la panne apparaît sur le
 circuit, le journal retrouve la transaction par son id (PAN masqué, lien Jaeger sur le tag), puis toutes les pannes
 sont levées ; l'administrateur (lecture seule des pannes) produit le fichier de la journée, télécharge le CSV
@@ -190,7 +190,7 @@ séparés. Sans panne : achat de 90,00 MAD à la boutique → OTP lu dans la bo�
 recopié → accepté, débité une fois → opération « Autorisée » dans l'app (PAN masqué) → capture puis remboursement
 de 30,00 MAD dans l'espace commerçant → console (ADMIN) : transaction au journal, fichier de compensation produit
 (lignes `D;CAPTURE` 9000 et `D;REFUND` 3000, aucun PAN complet), réconciliation de l'émetteur terminée sans écart
-sur la transaction. Avec panne : l'enseignant injecte `LOST_RESPONSE` depuis la console → la boutique reste « en
+sur la transaction. Avec panne : le testeur de résilience injecte `LOST_RESPONSE` depuis la console → la boutique reste « en
 attente » (jamais « accepté »), le journal montre `EN_ATTENTE` / `ISSUER_TIMEOUT` → panne levée → le reversal
 annule le paiement (« Paiement annulé »), solde intact, journal « Annulée » et « Reversal acquitté ».
 ```bash

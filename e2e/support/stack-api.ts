@@ -88,7 +88,7 @@ async function login(api: APIRequestContext, phone: string, password: string): P
   }
 }
 
-export type StackRole = 'MERCHANT' | 'CLIENT' | 'TEACHER' | 'AGENT';
+export type StackRole = 'MERCHANT' | 'CLIENT' | 'RESILIENCE_TESTER' | 'AGENT';
 
 async function createUser(api: APIRequestContext, adminToken: string, role: StackRole) {
   const phone = `06${digits(8)}`;
@@ -261,7 +261,7 @@ export async function prepareShopWorld(cardNames: readonly string[]): Promise<Sh
   };
 }
 
-/** Utilisateur d'un rôle donné, mot de passe provisoire déjà changé (ex. TEACHER pour la console du switch). */
+/** Utilisateur d'un rôle donné, mot de passe provisoire déjà changé (ex. RESILIENCE_TESTER pour la console du switch). */
 export async function createStaffUser(role: StackRole): Promise<{ phone: string; password: string }> {
   const api = await request.newContext({ baseURL: GATEWAY_URL });
   try {
@@ -274,10 +274,10 @@ export async function createStaffUser(role: StackRole): Promise<{ phone: string;
 }
 
 /** Lève toutes les pannes du switch (nettoyage d'un scénario de panne, même en échec). */
-export async function clearFaults(teacher: { phone: string; password: string }): Promise<void> {
+export async function clearFaults(tester: { phone: string; password: string }): Promise<void> {
   const api = await request.newContext({ baseURL: GATEWAY_URL });
   try {
-    const token = await login(api, teacher.phone, teacher.password);
+    const token = await login(api, tester.phone, tester.password);
     const response = await call(api, 'DELETE', '/api/switch/admin/fault-mode', token);
     expect(response.status, 'levée des pannes').toBe(204);
   } finally {
