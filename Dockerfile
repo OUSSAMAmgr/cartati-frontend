@@ -1,9 +1,10 @@
 # syntax=docker/dockerfile:1
 # Image d'une application du workspace : build Angular (node) puis Nginx qui sert le SPA et relaie /api.
-#   docker build --build-arg APP=acquirer-web -t cartati/acquirer-web .   (ou APP=cardholder-app, port 8100)
+#   docker build --build-arg APP=acquirer-web -t cartati/acquirer-web .   (ou APP=cardholder-app, port 8100 ; APP=switch-console, port 4300)
 #   docker run -p 4200:8080 -e GATEWAY_URL=http://host.docker.internal:8080 cartati/acquirer-web
 # APP : projet « application » d'angular.json (scripts/apps.sh). GATEWAY_URL : Nginx du socle (gateway).
 # acquirer-web : SHOP_MERCHANT_KEY (clé publiable pk_ du commerçant de la boutique) et SHOP_NAME, lus au démarrage.
+# switch-console : JAEGER_URL (interface Jaeger vue du navigateur, défaut http://localhost:16686), lue au démarrage.
 
 FROM node:20-alpine AS build
 WORKDIR /workspace
@@ -23,6 +24,7 @@ ENV GATEWAY_URL=http://host.docker.internal:8080 \
 COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY nginx/security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY --chmod=755 nginx/40-shop-config.sh /docker-entrypoint.d/40-shop-config.sh
+COPY --chmod=755 nginx/41-console-config.sh /docker-entrypoint.d/41-console-config.sh
 COPY --from=build /site /usr/share/nginx/html
 RUN rm -f /etc/nginx/conf.d/default.conf && sed -i "/^user /d" /etc/nginx/nginx.conf \
  && chown -R nginx:nginx /var/cache/nginx /etc/nginx/conf.d /usr/share/nginx/html \
