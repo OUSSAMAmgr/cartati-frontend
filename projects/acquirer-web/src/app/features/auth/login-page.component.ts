@@ -5,13 +5,11 @@ import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { Router } from '@angular/router';
-import { AuthSession, toApiError } from '@cartati/shared';
+import { AuthSession, safeReturnUrl as returnUrlOr, toApiError } from '@cartati/shared';
 
 /** Après connexion : l'URL demandée (interne uniquement), sinon le terminal. */
 export function safeReturnUrl(returnUrl: string | null | undefined): string {
-  return returnUrl && returnUrl.startsWith('/') && !returnUrl.startsWith('//') && !returnUrl.startsWith('/login')
-    ? returnUrl
-    : '/terminal';
+  return returnUrlOr(returnUrl, '/terminal');
 }
 
 /**
