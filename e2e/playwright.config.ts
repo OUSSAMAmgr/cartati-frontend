@@ -15,6 +15,9 @@ export default defineConfig({
   // Une assertion attend jusqu'au budget Front→A du contrat (15 s) : un paiement peut être lent sans être en panne
   expect: { timeout: 20_000 },
   fullyParallel: false,
+  // Une seule stack partagée (machine de dev limitée) : des fichiers en parallèle la ralentissent jusqu'aux
+  // délais du contrat (ISSUER_TIMEOUT, BANQUE_INDISPONIBLE) et rendent les scénarios instables
+  workers: 1,
   forbidOnly: !!process.env['CI'],
   retries: 0,
   reporter: [['list'], ['html', { open: 'never', outputFolder: '../playwright-report' }]],

@@ -75,6 +75,14 @@ npx ng serve acquirer-web    # http://localhost:4200, /api relayé vers http://l
   `{token, cryptogram, atc}` est envoyé, le montant du QR remplit le pavé vide et un QR expiré ou d'un autre
   montant est signalé avant l'envoi. `transactionId` généré à l'ouverture de la vente (`Idempotency-Key`),
   même écran « en attente » que la boutique, ticket (PAN masqué, code d'autorisation, canal).
+- **Espace commerçant** (`/merchant`) : liste paginée des transactions (`GET /payments`) filtrable par statut,
+  jours UTC (fin incluse, envoyée au lendemain 00:00Z) et montants (saisis en MAD, envoyés en centimes) ; les
+  filtres sont dans l'URL (`?status=&from=&to=&min=&max=&page=&size=`, montants en centimes). Détail
+  (`/merchant/payments/:transactionId`) : historique des statuts, remboursements, capture et annulation si
+  AUTORISEE (avec confirmation), remboursement total ou partiel si CAPTUREE, plafonné au restant remboursable
+  (capturé − remboursé) ; `refundId` = `Idempotency-Key`, généré à l'ouverture du formulaire et conservé après un
+  échec (un nouvel essai ne crédite qu'une fois). Relevé du jour (`/merchant/statement`) : totaux par statut,
+  remboursé, net, et export CSV produit par l'acquéreur (`Accept: text/csv`).
 
 ## Tests Playwright (`e2e/`)
 ```bash
@@ -84,8 +92,9 @@ E2E_BASE_URL=http://localhost:4200 E2E_ADMIN_PASSWORD=... npm run e2e   # contre
 Les données (commerçant, porteur, compte, cartes) sont créées par l'API de la stack (`e2e/support/stack-api.ts`).
 `acquirer-shop.spec.ts` : paiement accepté après OTP avec double clic (une requête, un débit), refus carte
 bloquée, saisie invalide, reprise après rechargement. `acquirer-terminal.spec.ts` : connexion exigée, carte
-au terminal (double appui = une requête, un débit), QR du portefeuille collé accepté puis refusé s'il est rejoué.
-Aucune violation de CSP tolérée. Le front doit être
+au terminal (double appui = une requête, un débit), QR du portefeuille collé accepté puis refusé s'il est rejoué. `acquirer-merchant.spec.ts` : filtres (URL), annulation (provision libérée),
+capture puis remboursement partiel plafonné, relevé et CSV. Aucune violation de CSP tolérée. Un seul worker :
+les scénarios partagent la stack. Le front doit être
 servi sur une origine autorisée par la gateway (`CORS_ALLOWED_ORIGINS`, 4200 pour le front A).
 
 ## CI et image

@@ -31,6 +31,30 @@ export const routes: Routes = [
     loadComponent: () => import('./features/terminal/terminal-page.component').then((m) => m.TerminalPageComponent),
   },
   {
+    path: 'merchant',
+    canActivate: [roleGuard(Role.MERCHANT)],
+    loadComponent: () => import('./features/merchant/merchant-shell.component').then((m) => m.MerchantShellComponent),
+    children: [
+      {
+        path: '',
+        pathMatch: 'full',
+        title: 'Transactions · CARTATI',
+        loadComponent: () => import('./features/merchant/payments-page.component').then((m) => m.PaymentsPageComponent),
+      },
+      {
+        path: 'payments/:transactionId',
+        title: 'Transaction · CARTATI',
+        loadComponent: () =>
+          import('./features/merchant/payment-detail-page.component').then((m) => m.PaymentDetailPageComponent),
+      },
+      {
+        path: 'statement',
+        title: 'Relevé du jour · CARTATI',
+        loadComponent: () => import('./features/merchant/statement-page.component').then((m) => m.StatementPageComponent),
+      },
+    ],
+  },
+  {
     path: 'login',
     title: 'Connexion · CARTATI',
     loadComponent: () => import('./features/auth/login-page.component').then((m) => m.LoginPageComponent),
