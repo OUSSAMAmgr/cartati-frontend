@@ -26,4 +26,5 @@ export * from './lib/auth/auth.config';
 export * from './lib/auth/auth-session';
 export * from './lib/auth/guards';
 export * from './lib/auth/jwt';
+export * from './lib/auth/password-rules';
 export * from './lib/auth/refresh-token-store';

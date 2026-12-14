@@ -5,12 +5,9 @@ import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { Router } from '@angular/router';
-import { AuthSession, toApiError, withoutRetry } from '@cartati/shared';
+import { AuthSession, NEW_PASSWORD_PATTERN, toApiError, withoutRetry } from '@cartati/shared';
 import { AuthService } from '@cartati/shared/api/user';
 import { switchMap } from 'rxjs';
-
-/** Règle du contrat user.yaml : 10 à 64 caractères, une minuscule, une majuscule et un chiffre. */
-export const NEW_PASSWORD_PATTERN = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{10,64}$/;
 
 /**
  * Changement du mot de passe provisoire (première connexion) : le jeton ne porte aucun rôle tant qu'il n'est

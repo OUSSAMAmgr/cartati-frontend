@@ -1,4 +1,4 @@
-import { NEW_PASSWORD_PATTERN } from './change-password-page.component';
+import { NEW_PASSWORD_PATTERN } from '@cartati/shared';
 import { safeReturnUrl } from './login-page.component';
 
 describe('connexion du commerçant', () => {
