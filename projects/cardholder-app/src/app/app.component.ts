@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { IonApp, IonRouterOutlet } from '@ionic/angular/standalone';
+import { initNativeShell } from './core/native-shell';
 import { OfflineBannerComponent } from './core/offline-banner.component';
 
 @Component({
@@ -14,4 +15,8 @@ import { OfflineBannerComponent } from './core/offline-banner.component';
     </ion-app>
   `,
 })
-export class AppComponent {}
+export class AppComponent {
+  constructor() {
+    void initNativeShell();
+  }
+}

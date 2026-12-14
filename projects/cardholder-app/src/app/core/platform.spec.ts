@@ -1,4 +1,5 @@
 import { MemoryRefreshTokenStore } from '@cartati/shared';
+import { STATUS_BAR_COLOR, initNativeShell } from './native-shell';
 import { NATIVE_GATEWAY_URL, apiBaseUrl } from './runtime';
 import { REFRESH_TOKEN_KEY, SecureKeyValueStorage, SecureRefreshTokenStore, cardholderRefreshTokenStore } from './secure-refresh-token-store';
 
@@ -59,5 +60,30 @@ describe('plateforme de l’app porteur', () => {
 
   it('uses_the_secure_store_on_android', () => {
     expect(cardholderRefreshTokenStore(true)).toBeInstanceOf(SecureRefreshTokenStore);
+  });
+
+  it('colors_the_status_bar_then_hides_the_splash_screen_on_android_only', async () => {
+    const plugins = {
+      statusBar: { setStyle: jest.fn(async () => undefined), setBackgroundColor: jest.fn(async () => undefined) },
+      splashScreen: { hide: jest.fn(async () => undefined) },
+    };
+
+    await initNativeShell(false, plugins);
+    expect(plugins.splashScreen.hide).not.toHaveBeenCalled();
+
+    await initNativeShell(true, plugins);
+    expect(plugins.statusBar.setBackgroundColor).toHaveBeenCalledWith({ color: STATUS_BAR_COLOR });
+    expect(plugins.splashScreen.hide).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides_the_splash_screen_even_if_the_status_bar_plugin_fails', async () => {
+    const plugins = {
+      statusBar: { setStyle: jest.fn(async () => Promise.reject(new Error('non pris en charge'))), setBackgroundColor: jest.fn() },
+      splashScreen: { hide: jest.fn(async () => undefined) },
+    };
+
+    await initNativeShell(true, plugins);
+
+    expect(plugins.splashScreen.hide).toHaveBeenCalledTimes(1);
   });
 });
