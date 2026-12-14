@@ -6,11 +6,13 @@ import { defineConfig, devices } from '@playwright/test';
  *   E2E_BASE_URL : front A servi (image Nginx ou ng serve déjà lancé). Sans elle, Playwright lance
  *   `ng serve acquirer-web` sur 4200 (ou réutilise celui qui tourne).
  *   E2E_CARDHOLDER_URL : app porteur servie (image ou ng serve). Sans elle : `ng serve cardholder-app` sur 8100.
+ *   E2E_CONSOLE_URL : console du switch servie (image ou ng serve). Sans elle : `ng serve switch-console` sur 4300.
  *   E2E_ADMIN_PASSWORD (et E2E_ADMIN_PHONE) : admin de la stack, pour préparer les données par l'API.
  * Un seul projet : `npx playwright test --config e2e/playwright.config.ts --project cardholder`.
  */
 const externalFront = process.env['E2E_BASE_URL'];
 const externalCardholder = process.env['E2E_CARDHOLDER_URL'];
+const externalConsole = process.env['E2E_CONSOLE_URL'];
 
 const devServer = (app: string, port: number) => ({
   command: `npx ng serve ${app} --port ${port}`,
@@ -48,9 +50,16 @@ export default defineConfig({
       testMatch: /cardholder-.*\.spec\.ts$/,
       use: { ...devices['Pixel 7'], baseURL: externalCardholder ?? 'http://localhost:8100' },
     },
+    {
+      // Console du switch (équipe B) : journal, mode panne, circuits, compensation, réconciliation
+      name: 'console',
+      testMatch: /switch-console.*\.spec\.ts$/,
+      use: { ...devices['Desktop Chrome'], baseURL: externalConsole ?? 'http://localhost:4300' },
+    },
   ],
   webServer: [
     ...(externalFront ? [] : [devServer('acquirer-web', 4200)]),
     ...(externalCardholder ? [] : [devServer('cardholder-app', 8100)]),
+    ...(externalConsole ? [] : [devServer('switch-console', 4300)]),
   ],
 });
