@@ -4,9 +4,10 @@ import { randomUUID } from 'node:crypto';
 /**
  * Préparation des données par l'API publique de la stack (Nginx du socle → gateway), comme infra/e2e/lib.sh :
  * commerçant (clé publiable), porteur, compte crédité et cartes émises. PAN et CVV restent en mémoire du test.
- *   GATEWAY_URL (défaut http://localhost:8080), E2E_ADMIN_PHONE (défaut 0600000000), E2E_ADMIN_PASSWORD.
+ *   GATEWAY_URL (défaut http://127.0.0.1:8080), E2E_ADMIN_PHONE (défaut 0600000000), E2E_ADMIN_PASSWORD.
  */
-export const GATEWAY_URL = process.env['GATEWAY_URL'] ?? 'http://localhost:8080';
+// 127.0.0.1 plutôt que localhost : Node essaie ::1 d'abord et le relais IPv6 de Docker Desktop coupe des connexions
+export const GATEWAY_URL = process.env['GATEWAY_URL'] ?? 'http://127.0.0.1:8080';
 export const ADMIN_PHONE = process.env['E2E_ADMIN_PHONE'] ?? '0600000000';
 export const ADMIN_PASSWORD = process.env['E2E_ADMIN_PASSWORD'] ?? '';
 
