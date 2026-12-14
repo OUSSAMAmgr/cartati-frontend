@@ -58,6 +58,23 @@ npx ng serve acquirer-web    # http://localhost:4200, /api relayé vers http://l
   `projects/acquirer-web/public/shop-config.json` (sans la commiter) ; dans l'image, variables
   `SHOP_MERCHANT_KEY` et `SHOP_NAME` (script `nginx/40-shop-config.sh` au démarrage). Sans clé, la boutique
   s'affiche mais le paiement est désactivé.
+- **Page de paiement** (`/shop/checkout`) : à l'ouverture, session de paiement chez l'acquéreur avec la clé
+  publiable (montant du panier figé, `transactionId` généré par A **à l'ouverture de la page**). La session
+  (id, transactionId, jeton `X-Checkout-Token`) est gardée dans `sessionStorage` : un rechargement reprend la
+  même session au lieu d'en ouvrir une seconde. Formulaire carte (Luhn, MM/AA, CVV), bouton désactivé pendant
+  l'envoi et `Idempotency-Key` = transactionId (double clic = un seul paiement), modale OTP (compteur d'essais),
+  écran « en attente » qui interroge la session (2 s puis backoff, ~2 min) sur délai dépassé, erreur réseau ou
+  `ISSUER_TIMEOUT` : jamais « accepté » sans réponse du serveur. PAN, CVV et OTP ne sont jamais stockés.
+
+## Tests Playwright (`e2e/`)
+```bash
+E2E_ADMIN_PASSWORD=<mot de passe admin de la stack> npm run e2e   # lance ng serve acquirer-web si besoin
+E2E_BASE_URL=http://localhost:4200 E2E_ADMIN_PASSWORD=... npm run e2e   # contre l'image Nginx déjà lancée
+```
+Les données (commerçant, porteur, compte, cartes) sont créées par l'API de la stack (`e2e/support/stack-api.ts`).
+`acquirer-shop.spec.ts` : paiement accepté après OTP avec double clic (une requête, un débit), refus carte
+bloquée, saisie invalide, reprise après rechargement ; aucune violation de CSP tolérée. Le front doit être
+servi sur une origine autorisée par la gateway (`CORS_ALLOWED_ORIGINS`, 4200 pour le front A).
 
 ## CI et image
 - `.github/workflows/ci.yml` : lint, Jest (couverture), `scripts/check-no-float.sh` (refuse `parseFloat`,

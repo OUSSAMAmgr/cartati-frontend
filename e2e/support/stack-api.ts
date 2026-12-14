@@ -1,0 +1,149 @@
+import { APIRequestContext, expect, request } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+
+/**
+ * Préparation des données par l'API publique de la stack (Nginx du socle → gateway), comme infra/e2e/lib.sh :
+ * commerçant (clé publiable), porteur, compte crédité et cartes émises. PAN et CVV restent en mémoire du test.
+ *   GATEWAY_URL (défaut http://localhost:8080), E2E_ADMIN_PHONE (défaut 0600000000), E2E_ADMIN_PASSWORD.
+ */
+export const GATEWAY_URL = process.env['GATEWAY_URL'] ?? 'http://localhost:8080';
+export const ADMIN_PHONE = process.env['E2E_ADMIN_PHONE'] ?? '0600000000';
+export const ADMIN_PASSWORD = process.env['E2E_ADMIN_PASSWORD'] ?? '';
+
+export interface IssuedCard {
+  readonly id: string;
+  readonly pan: string;
+  readonly cvv: string;
+  readonly expiryMonth: number;
+  readonly expiryYear: number;
+  /** « MM/AA » tel que saisi dans le formulaire */
+  readonly expiry: string;
+}
+
+export interface ShopWorld {
+  readonly merchantKey: string;
+  readonly merchantId: string;
+  readonly accountId: string;
+  readonly cards: Readonly<Record<string, IssuedCard>>;
+  available(): Promise<number>;
+  otpOf(transactionId: string): Promise<string>;
+  dispose(): Promise<void>;
+}
+
+const digits = (n: number) => Array.from({ length: n }, () => Math.floor(Math.random() * 10)).join('');
+
+async function call(api: APIRequestContext, method: string, path: string, token: string | null, data?: unknown, headers: Record<string, string> = {}) {
+  const response = await api.fetch(path, {
+    method,
+    data,
+    headers: { Accept: 'application/json, application/problem+json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers },
+    timeout: 30_000,
+  });
+  const text = await response.text();
+  return { status: response.status(), body: text ? JSON.parse(text) : null };
+}
+
+async function expectStatus(promise: ReturnType<typeof call>, status: number, what: string) {
+  const response = await promise;
+  expect(response.status, `${what} : ${JSON.stringify(response.body)}`).toBe(status);
+  return response.body;
+}
+
+async function login(api: APIRequestContext, phone: string, password: string): Promise<string> {
+  for (let attempt = 1; ; attempt++) {
+    const response = await call(api, 'POST', '/api/auth/login', null, { phoneNumber: phone, password });
+    if (response.status < 500 || attempt === 3) {
+      expect(response.status, `connexion de ${phone}`).toBe(200);
+      return response.body.accessToken;
+    }
+  }
+}
+
+async function createUser(api: APIRequestContext, adminToken: string, role: 'MERCHANT' | 'CLIENT') {
+  const phone = `06${digits(8)}`;
+  const password = `Pw-${digits(6)}-Mdp`;
+  const created = await expectStatus(
+    call(api, 'POST', '/api/users', adminToken, { phoneNumber: phone, firstName: 'Playwright', lastName: role, nationalId: `PW${digits(8)}`, role }),
+    201,
+    `création d'un utilisateur ${role}`,
+  );
+  const firstToken = await login(api, phone, created.temporaryPassword);
+  const change = await call(api, 'POST', '/api/auth/change-password', firstToken, { currentPassword: created.temporaryPassword, newPassword: password });
+  expect(change.status, 'changement du mot de passe provisoire').toBeLessThan(300);
+  return { id: created.user.id as string, phone, token: await login(api, phone, password) };
+}
+
+export async function prepareShopWorld(cardNames: readonly string[]): Promise<ShopWorld> {
+  const api = await request.newContext({ baseURL: GATEWAY_URL });
+  const adminToken = await login(api, ADMIN_PHONE, ADMIN_PASSWORD);
+
+  const merchantUser = await createUser(api, adminToken, 'MERCHANT');
+  const merchant = await expectStatus(
+    call(api, 'POST', '/api/acquirer/merchants', adminToken, { userId: merchantUser.id, name: 'Boutique Playwright', country: 'MA', categoryCode: '5411' }),
+    201,
+    'création du commerçant',
+  );
+  const me = await expectStatus(call(api, 'GET', '/api/acquirer/merchants/me', merchantUser.token), 200, 'clé publiable');
+
+  const client = await createUser(api, adminToken, 'CLIENT');
+  const holder = await expectStatus(
+    call(api, 'POST', '/api/issuer/cardholders', adminToken, { userId: client.id, firstName: 'Porteur', lastName: 'Playwright', phoneNumber: client.phone }),
+    201,
+    'création du porteur',
+  );
+  const accountId: string = holder.accounts[0].id;
+  await expectStatus(call(api, 'POST', `/api/issuer/accounts/${accountId}/deposits`, adminToken, { depositId: randomUUID(), amount: 100_000 }), 201, 'versement');
+
+  const cards: Record<string, IssuedCard> = {};
+  for (const name of cardNames) {
+    const issued = await expectStatus(call(api, 'POST', '/api/issuer/cards', adminToken, { accountId }), 201, `émission de la carte ${name}`);
+    const month: number = issued.card.expiryMonth;
+    const year: number = issued.card.expiryYear;
+    cards[name] = {
+      id: issued.card.id,
+      pan: issued.pan,
+      cvv: issued.cvv,
+      expiryMonth: month,
+      expiryYear: year,
+      expiry: `${String(month).padStart(2, '0')}/${String(year % 100).padStart(2, '0')}`,
+    };
+  }
+
+  return {
+    merchantKey: me.publishableKey,
+    merchantId: merchant.merchantId,
+    accountId,
+    cards,
+    async available() {
+      const account = await expectStatus(call(api, 'GET', `/api/issuer/accounts/${accountId}`, adminToken), 200, 'solde');
+      return account.available as number;
+    },
+    async otpOf(transactionId: string) {
+      // Boîte SMS simulée du porteur : le SMS peut arriver juste après la réponse
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const inbox = await expectStatus(call(api, 'GET', '/api/issuer/notifications?size=50', client.token), 200, 'boîte SMS');
+        const sms = (inbox.content ?? []).find((n: { transactionId?: string }) => n.transactionId === transactionId);
+        const code = sms && /(\d{6})/.exec(sms.message as string)?.[1];
+        if (code) {
+          return code;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+      throw new Error(`aucun SMS d'OTP pour ${transactionId}`);
+    },
+    async dispose() {
+      await api.dispose();
+    },
+  };
+}
+
+export async function blockCard(cardId: string): Promise<void> {
+  const api = await request.newContext({ baseURL: GATEWAY_URL });
+  try {
+    const adminToken = await login(api, ADMIN_PHONE, ADMIN_PASSWORD);
+    const response = await call(api, 'POST', `/api/issuer/cards/${cardId}/block`, adminToken, { reason: 'LOST' });
+    expect(response.status, `blocage de la carte : ${JSON.stringify(response.body)}`).toBeLessThan(300);
+  } finally {
+    await api.dispose();
+  }
+}
