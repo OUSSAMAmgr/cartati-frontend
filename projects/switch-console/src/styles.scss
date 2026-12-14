@@ -1,0 +1,38 @@
+// Polices système : aucune police externe (CSP font-src 'self').
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  background: #f6f7fb;
+  color: #1b1b1f;
+  --mat-app-typography-font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+.ct-page {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
+}
+
+.ct-amount {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ct-spacer {
+  flex: 1 1 auto;
+}
+
+// Console : tableaux larges (journal, compensation)
+.ct-page.wide-page {
+  max-width: 1400px;
+}
+
+.ct-mono {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 0.8rem;
+}

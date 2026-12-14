@@ -1,0 +1,86 @@
+<form [formGroup]="form" (ngSubmit)="apply()" class="filters" data-testid="payment-filters">
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Statut</mat-label>
+    <mat-select formControlName="status" data-testid="filter-status">
+      <mat-option value="">Tous</mat-option>
+      @for (status of statuses; track status) {
+        <mat-option [value]="status">{{ statusLabels[status] }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Du (UTC)</mat-label>
+    <input matInput type="date" formControlName="from" data-testid="filter-from" />
+  </mat-form-field>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Au (UTC)</mat-label>
+    <input matInput type="date" formControlName="to" data-testid="filter-to" />
+  </mat-form-field>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Montant min (MAD)</mat-label>
+    <input matInput formControlName="minAmount" inputmode="decimal" data-testid="filter-min" />
+  </mat-form-field>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Montant max (MAD)</mat-label>
+    <input matInput formControlName="maxAmount" inputmode="decimal" data-testid="filter-max" />
+  </mat-form-field>
+  <div class="actions">
+    <button mat-flat-button color="primary" type="submit" data-testid="filter-apply">Filtrer</button>
+    <button mat-button type="button" (click)="reset()">Effacer</button>
+  </div>
+</form>
+@for (message of formErrors(); track message) {
+  <p class="error" role="alert" data-testid="filter-error">{{ message }}</p>
+}
+
+@if (loading()) {
+  <mat-progress-bar mode="indeterminate" />
+}
+@if (error()) {
+  <p class="error" role="alert">{{ error() }}</p>
+}
+
+@if (page(); as result) {
+  @if (result.content.length === 0) {
+    <p class="empty" data-testid="payments-empty">Aucune transaction pour ces critères.</p>
+  } @else {
+    <table mat-table [dataSource]="result.content" data-testid="payments-table">
+      <ng-container matColumnDef="createdAt">
+        <th mat-header-cell *matHeaderCellDef>Date</th>
+        <td mat-cell *matCellDef="let p">{{ p.createdAt | date: 'dd/MM/yyyy HH:mm' }}</td>
+      </ng-container>
+      <ng-container matColumnDef="transactionId">
+        <th mat-header-cell *matHeaderCellDef>Transaction</th>
+        <td mat-cell *matCellDef="let p">
+          <a class="tx" [routerLink]="['/merchant/payments', p.transactionId]" [attr.data-testid]="'payment-link-' + p.transactionId">{{ p.transactionId }}</a>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="amount">
+        <th mat-header-cell *matHeaderCellDef>Montant</th>
+        <td mat-cell *matCellDef="let p" class="ct-amount">{{ p.amount | money }}</td>
+      </ng-container>
+      <ng-container matColumnDef="status">
+        <th mat-header-cell *matHeaderCellDef>Statut</th>
+        <td mat-cell *matCellDef="let p" [class]="'status-' + p.status" [attr.title]="refusal(p)">{{ label(p.status) }}</td>
+      </ng-container>
+      <ng-container matColumnDef="channel">
+        <th mat-header-cell *matHeaderCellDef>Canal</th>
+        <td mat-cell *matCellDef="let p">{{ p.channel }}</td>
+      </ng-container>
+      <ng-container matColumnDef="maskedPan">
+        <th mat-header-cell *matHeaderCellDef>Carte</th>
+        <td mat-cell *matCellDef="let p">{{ p.maskedPan ?? '—' }}</td>
+      </ng-container>
+      <tr mat-header-row *matHeaderRowDef="columns"></tr>
+      <tr mat-row *matRowDef="let row; columns: columns" [attr.data-testid]="'payment-row'"></tr>
+    </table>
+  }
+  <mat-paginator
+    [length]="result.totalElements"
+    [pageIndex]="result.page"
+    [pageSize]="result.size"
+    [pageSizeOptions]="pageSizes"
+    (page)="onPage($event)"
+    aria-label="Pages des transactions"
+  />
+}

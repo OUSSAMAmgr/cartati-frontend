@@ -10,3 +10,7 @@ test-results/
 *.log
 .idea/
 .vscode/
+out-tsc/
+.DS_Store
+Thumbs.db
+.contracts/

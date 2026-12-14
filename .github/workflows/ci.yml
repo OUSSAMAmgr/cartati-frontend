@@ -1,0 +1,148 @@
+# Pipeline du frontend commun : lint → tests Jest → contrôle « pas de float » → clients générés à jour
+# → build de la lib et de chaque application → image Nginx par application (GHCR, sur push uniquement)
+# → APK de démo de l'app porteur (artefact, sur push).
+# - Pull Request : tout sauf la publication des images et l'APK.
+# - Push develop : + images (tags <sha> et develop). Push main : + images (<sha> et latest).
+# Dépôt cartati-socle (contrats épinglés par contracts.version) : variable SOCLE_REPOSITORY
+# (défaut <owner>/cartati-socle) ; secret SOCLE_READ_TOKEN (défaut GITHUB_TOKEN, socle public).
+name: CI frontend
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  SOCLE_REPOSITORY: ${{ vars.SOCLE_REPOSITORY || format('{0}/cartati-socle', github.repository_owner) }}
+  CARTATI_SOCLE_DIR: ${{ github.workspace }}/.socle
+
+jobs:
+  build:
+    name: Lint, tests, clients générés, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      apps: ${{ steps.apps.outputs.apps }}
+    steps:
+      - uses: actions/checkout@v4
+      # Clone du socle avec ses tags : scripts/fetch-contracts.sh y lit le tag de contracts.version
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.SOCLE_REPOSITORY }}
+          token: ${{ secrets.SOCLE_READ_TOKEN || github.token }}
+          path: .socle
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      # Le générateur OpenAPI est un jar
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: npm ci --no-audit --no-fund
+      - name: Lint
+        run: npm run lint
+      - name: Tests Jest
+        run: npm run test:ci
+      - name: Montants sans virgule flottante
+        run: scripts/check-no-float.sh
+      # Le code généré est versionné : il doit être exactement celui que produisent les contrats épinglés
+      - name: Clients générés à jour avec les contrats épinglés
+        run: |
+          scripts/generate-api.sh
+          if [ -n "$(git status --porcelain -- projects/shared/api projects/shared/src/lib/http)" ]; then
+            git status --short -- projects/shared/api projects/shared/src/lib/http
+            echo "::error::Clients générés obsolètes : lancer scripts/generate-api.sh et commiter le résultat."
+            exit 1
+          fi
+      - name: Build de la lib @cartati/shared
+        run: npx ng build shared
+      - name: Applications du workspace
+        id: apps
+        run: echo "apps=$(scripts/apps.sh)" >> "$GITHUB_OUTPUT"
+      - name: Build des applications
+        run: |
+          for app in $(scripts/apps.sh | node -e 'process.stdin.on("data",d=>console.log(JSON.parse(d).join(" ")))'); do
+            npx ng build "$app" --configuration production
+          done
+      - name: Rapports de tests
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage/
+          retention-days: 7
+
+  image:
+    name: Image ${{ matrix.app }} (GHCR)
+    if: github.event_name == 'push' && needs.build.outputs.apps != '[]'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        app: ${{ fromJSON(needs.build.outputs.apps) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Nom de l'image
+        id: meta
+        run: |
+          owner="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          channel="${{ github.ref_name == 'main' && 'latest' || 'develop' }}"
+          image="ghcr.io/${owner}/cartati-${{ matrix.app }}"
+          echo "tags=${image}:${{ github.sha }},${image}:${channel}" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          build-args: APP=${{ matrix.app }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          cache-from: type=gha,scope=${{ matrix.app }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.app }}
+
+  # APK de démo de l'app porteur (Capacitor 6) : le SDK Android est préinstallé sur ubuntu-latest (ANDROID_HOME)
+  android:
+    name: APK de démo cardholder-app
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci --no-audit --no-fund
+      - name: APK debug
+        run: scripts/build-android.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cartati-porteur-debug-apk
+          path: dist/cartati-porteur-debug.apk
+          retention-days: 14
