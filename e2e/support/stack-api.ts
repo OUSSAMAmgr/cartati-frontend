@@ -37,9 +37,20 @@ export interface ShopWorld {
   walletQr(cardName: string, amount: number): Promise<string>;
   /** Paiement au terminal (POS) par l'API, avec le jeton du commerçant ; renvoie le paiement */
   posPayment(cardName: string, amount: number): Promise<{ transactionId: string; status: string; refusalCode?: string }>;
+  /** Même paiement POS avec une carte quelconque (ex. virtuelle lue à l'écran de l'app) */
+  posPaymentWith(card: CardData, amount: number): Promise<{ transactionId: string; status: string; refusalCode?: string }>;
+  /** Prépayée émise par l'agent (compte PREPAID vide, plafond selon le niveau KYC) */
+  issuePrepaid(kycLevel?: 'BASIC' | 'VERIFIED' | 'FULL'): Promise<{ cardId: string; accountId: string; pan: string }>;
   /** Paiement e-commerce par la session de la boutique : l'émetteur envoie un OTP au porteur (EN_ATTENTE) */
   ecommercePayment(cardName: string, amount: number): Promise<{ transactionId: string; status: string; pendingReason?: string }>;
   dispose(): Promise<void>;
+}
+
+export interface CardData {
+  readonly pan: string;
+  readonly expiryMonth: number;
+  readonly expiryYear: number;
+  readonly cvv: string;
 }
 
 const digits = (n: number) => Array.from({ length: n }, () => Math.floor(Math.random() * 10)).join('');
@@ -104,6 +115,7 @@ export async function prepareShopWorld(cardNames: readonly string[]): Promise<Sh
     'création du porteur',
   );
   const accountId: string = holder.accounts[0].id;
+  const cardholderId: string = holder.id;
   await expectStatus(call(api, 'POST', `/api/issuer/accounts/${accountId}/deposits`, adminToken, { depositId: randomUUID(), amount: 100_000 }), 201, 'versement');
 
   const cards: Record<string, IssuedCard> = {};
@@ -160,7 +172,9 @@ export async function prepareShopWorld(cardNames: readonly string[]): Promise<Sh
       return JSON.stringify(cryptogram);
     },
     async posPayment(cardName: string, amount: number) {
-      const card = cards[cardName];
+      return this.posPaymentWith(cards[cardName], amount);
+    },
+    async posPaymentWith(card: CardData, amount: number) {
       const transactionId = randomUUID();
       const response = await call(
         api,
@@ -203,6 +217,14 @@ export async function prepareShopWorld(cardNames: readonly string[]): Promise<Sh
       );
       expect([201, 202], `paiement e-commerce : ${JSON.stringify(paid.body)}`).toContain(paid.status);
       return paid.body;
+    },
+    async issuePrepaid(kycLevel = 'BASIC' as const) {
+      const issued = await expectStatus(
+        call(api, 'POST', '/api/issuer/cards/prepaid', adminToken, { cardholderId, kycLevel }),
+        201,
+        'émission de la prépayée',
+      );
+      return { cardId: issued.card.id as string, accountId: issued.card.accountId as string, pan: issued.pan as string };
     },
     async dispose() {
       await api.dispose();

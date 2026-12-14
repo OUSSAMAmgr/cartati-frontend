@@ -1,12 +1,24 @@
-import { CardResponse, CardResponseBlockReasonEnum as Reason, CardResponseStatusEnum as Status } from '@cartati/shared/api/issuer';
+import {
+  CardResponse,
+  CardResponseBlockReasonEnum as Reason,
+  CardResponseStatusEnum as Status,
+  CardResponseTypeEnum as Type,
+} from '@cartati/shared/api/issuer';
 import { cardActions, cardStatusColor, parseLimits } from './card-rules';
 import { formatExpiry, groupPan } from './pan-format';
 
-const card = (status: Status, blockReason?: Reason): CardResponse => ({ id: 'c1', status, blockReason });
+const card = (status: Status, blockReason?: Reason, type: Type = Type.CLASSIC): CardResponse => ({ id: 'c1', type, status, blockReason });
 
 describe('règles de la carte (app porteur)', () => {
   it('offers_temporary_block_and_opposition_on_an_active_card', () => {
-    expect(cardActions(card(Status.ACTIVE))).toEqual({ canBlock: true, canOppose: true, canUnblock: false, canChangeLimits: true });
+    expect(cardActions(card(Status.ACTIVE))).toEqual({
+      canBlock: true,
+      canOppose: true,
+      canUnblock: false,
+      canChangeLimits: true,
+      canTopUp: false,
+      canClose: false,
+    });
   });
 
   it('offers_unblock_and_opposition_on_a_temporarily_blocked_card', () => {
@@ -15,6 +27,8 @@ describe('règles de la carte (app porteur)', () => {
       canOppose: true,
       canUnblock: true,
       canChangeLimits: true,
+      canTopUp: false,
+      canClose: false,
     });
   });
 
@@ -28,9 +42,28 @@ describe('règles de la carte (app porteur)', () => {
   });
 
   it('offers_nothing_on_a_closed_card_or_before_loading', () => {
-    const none = { canBlock: false, canOppose: false, canUnblock: false, canChangeLimits: false };
+    const none = { canBlock: false, canOppose: false, canUnblock: false, canChangeLimits: false, canTopUp: false, canClose: false };
     expect(cardActions(card(Status.CLOSED))).toEqual(none);
     expect(cardActions(null)).toEqual(none);
+  });
+
+  it('offers_top_up_and_closure_on_an_active_prepaid_card', () => {
+    const actions = cardActions(card(Status.ACTIVE, undefined, Type.PREPAID));
+    expect(actions).toMatchObject({ canTopUp: true, canClose: true, canOppose: true, canChangeLimits: true });
+    expect(cardActions(card(Status.BLOCKED, Reason.TEMPORARY, Type.PREPAID))).toMatchObject({ canTopUp: false, canClose: true });
+  });
+
+  it('offers_revocation_but_neither_opposition_nor_limits_on_a_virtual_card', () => {
+    expect(cardActions(card(Status.ACTIVE, undefined, Type.VIRTUAL))).toEqual({
+      canBlock: true,
+      canOppose: false,
+      canUnblock: false,
+      canChangeLimits: false,
+      canTopUp: false,
+      canClose: true,
+    });
+    expect(cardActions(card(Status.USED, undefined, Type.VIRTUAL)).canClose).toBe(true);
+    expect(cardActions(card(Status.CLOSED, undefined, Type.VIRTUAL)).canClose).toBe(false);
   });
 
   it('colors_the_status', () => {

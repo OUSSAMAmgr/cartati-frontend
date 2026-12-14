@@ -23,6 +23,10 @@ export const routes: Routes = [
     children: [
       { path: 'home', loadComponent: () => import('./features/home/home-page.component').then((m) => m.HomePageComponent) },
       {
+        path: 'home/virtual-cards/new',
+        loadComponent: () => import('./features/cards/virtual-card-new-page.component').then((m) => m.VirtualCardNewPageComponent),
+      },
+      {
         path: 'home/cards/:cardId',
         loadComponent: () => import('./features/cards/card-detail-page.component').then((m) => m.CardDetailPageComponent),
       },

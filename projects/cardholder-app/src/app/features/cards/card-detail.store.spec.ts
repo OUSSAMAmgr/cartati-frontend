@@ -1,34 +1,43 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ApiError, AuthSession } from '@cartati/shared';
-import { BlockCardRequestReasonEnum, CardResponse, CardsService } from '@cartati/shared/api/issuer';
+import { AccountResponse, BlockCardRequestReasonEnum, CardResponse, CardsService } from '@cartati/shared/api/issuer';
 import { of, throwError } from 'rxjs';
 import { CardholderContext } from '../../core/cardholder-context';
 import { LoginIdentity } from '../../core/login-identity';
 import { CardDetailStore, REVEAL_DISPLAY_MS } from './card-detail.store';
 
 const ACTIVE: CardResponse = { id: 'card-1', status: 'ACTIVE', maskedPan: '453210******7890', dailyLimit: 500_000, monthlyLimit: 2_000_000 };
+const PREPAID: CardResponse = { ...ACTIVE, type: 'PREPAID', accountId: 'pp-1' };
+const VIRTUAL: CardResponse = { ...ACTIVE, type: 'VIRTUAL', accountId: 'cur-1', virtualUsage: 'SINGLE_USE', maxAmount: 25_000 };
+const ACCOUNTS: AccountResponse[] = [
+  { id: 'cur-1', type: 'CURRENT', available: 500_000 },
+  { id: 'pp-1', type: 'PREPAID', available: 10_000, held: 0, maxBalance: 200_000, kycLevel: 'BASIC' },
+];
 
-function setup() {
+function setup(card: CardResponse = ACTIVE) {
   const api = {
-    findById: jest.fn(() => of(ACTIVE)),
+    findById: jest.fn(() => of(card)),
     block: jest.fn(),
     unblock: jest.fn(),
     changeLimits: jest.fn(),
     revealPan: jest.fn(),
+    topUp: jest.fn(),
+    closeCard: jest.fn(),
   };
   const session = { login: jest.fn() };
+  const context = { cardholder: signal({ phoneNumber: '0611111111' }), accounts: signal(ACCOUNTS), load: jest.fn(() => of({})) };
   TestBed.configureTestingModule({
     providers: [
       CardDetailStore,
       { provide: CardsService, useValue: api },
       { provide: AuthSession, useValue: session },
-      { provide: CardholderContext, useValue: { cardholder: signal({ phoneNumber: '0611111111' }) } },
+      { provide: CardholderContext, useValue: context },
     ],
   });
   const store = TestBed.inject(CardDetailStore);
   store.load('card-1');
-  return { store, api, session, identity: TestBed.inject(LoginIdentity) };
+  return { store, api, session, context, identity: TestBed.inject(LoginIdentity) };
 }
 
 describe('détail de la carte (app porteur)', () => {
@@ -122,5 +131,64 @@ describe('détail de la carte (app porteur)', () => {
     expect(api.revealPan).not.toHaveBeenCalled();
     expect(store.revealed()).toBeNull();
     expect(store.error()).toBe('Numéro de téléphone ou mot de passe incorrect.');
+  });
+
+  it('tops_up_a_prepaid_card_from_a_current_account_with_a_stable_topup_id', () => {
+    const { store, api, context } = setup(PREPAID);
+    expect(store.account()?.id).toBe('pp-1');
+    expect(store.currentAccounts().map((account) => account.id)).toEqual(['cur-1']);
+    api.topUp.mockReturnValueOnce(throwError(() => new ApiError(0, 'NETWORK_ERROR')));
+
+    expect(store.topUp('150,50', 'cur-1')).toBe(true);
+    const first = api.topUp.mock.calls[0][0];
+    expect(first).toEqual({ id: 'card-1', topupRequest: { topupId: expect.any(String), amount: 15_050, sourceAccountId: 'cur-1' } });
+    expect(store.error()).toContain('ne sera pas faite deux fois');
+
+    // Nouvel essai après une réponse perdue : même topupId (l'émetteur ne recharge qu'une fois)
+    api.topUp.mockReturnValueOnce(of({ topupId: first.topupRequest.topupId, amount: 15_050 }));
+    store.topUp('150,50', 'cur-1');
+    expect(api.topUp.mock.calls[1][0].topupRequest.topupId).toBe(first.topupRequest.topupId);
+    expect(store.notice()).toMatch(/^Recharge de 150,50.MAD effectuée\.$/);
+    expect(context.load).toHaveBeenCalledWith(true);
+
+    // Recharge suivante : nouvelle clé
+    api.topUp.mockReturnValueOnce(of({}));
+    store.topUp('10', 'cur-1');
+    expect(api.topUp.mock.calls[2][0].topupRequest.topupId).not.toBe(first.topupRequest.topupId);
+  });
+
+  it('refuses_a_top_up_above_the_kyc_ceiling_without_calling_the_issuer', () => {
+    const { store, api } = setup(PREPAID);
+
+    expect(store.topUp('1900,01', 'cur-1')).toBe(false);
+
+    expect(api.topUp).not.toHaveBeenCalled();
+    expect(store.error()).toContain('KYC');
+  });
+
+  it('closes_a_prepaid_card_and_reports_the_refunded_balance', () => {
+    const { store, api } = setup(PREPAID);
+    api.closeCard.mockReturnValue(of({ card: { ...PREPAID, status: 'CLOSED' }, refundedAmount: 10_000, refundAccountId: 'cur-1' }));
+
+    store.close('cur-1');
+
+    expect(api.closeCard).toHaveBeenCalledWith({ id: 'card-1', closeCardRequest: { refundAccountId: 'cur-1' } });
+    expect(store.card()?.status).toBe('CLOSED');
+    expect(store.actions().canClose).toBe(false);
+    expect(store.notice()).toMatch(/^Carte clôturée : 100,00.MAD remboursés sur votre compte courant\.$/);
+  });
+
+  it('revokes_a_virtual_card_and_explains_a_refusal', () => {
+    const { store, api } = setup(VIRTUAL);
+    api.closeCard.mockReturnValueOnce(throwError(() => new ApiError(409, 'PROVISIONS_EN_COURS')));
+
+    store.close();
+    expect(api.closeCard).toHaveBeenCalledWith({ id: 'card-1', closeCardRequest: undefined });
+    expect(store.error()).toBeTruthy();
+    expect(store.card()?.status).toBe('ACTIVE');
+
+    api.closeCard.mockReturnValueOnce(of({ card: { ...VIRTUAL, status: 'CLOSED' }, refundedAmount: 0 }));
+    store.close();
+    expect(store.notice()).toBe('Carte virtuelle révoquée : elle ne peut plus payer.');
   });
 });
