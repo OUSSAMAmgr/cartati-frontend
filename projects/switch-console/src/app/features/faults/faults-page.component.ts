@@ -16,7 +16,7 @@ import { FAULT_TYPE_LABELS, faultSummary } from '../circuits/circuit-view';
 import { ALL_ISSUERS, FAULT_EFFECTS, FaultFormValue, faultFormErrors, toFaultRequest } from './fault-form';
 
 /**
- * Mode panne (démonstration des pannes) : l'enseignant (TEACHER) injecte une panne vers un émetteur, ou la lève ;
+ * Mode panne (démonstration des pannes) : le testeur de résilience (RESILIENCE_TESTER) injecte une panne vers un émetteur, ou la lève ;
  * l'administrateur voit les pannes actives sans pouvoir les modifier (403 côté switch). Les émetteurs proposés
  * sont ceux que le switch connaît (état des circuits).
  */
@@ -28,8 +28,8 @@ import { ALL_ISSUERS, FAULT_EFFECTS, FaultFormValue, faultFormErrors, toFaultReq
   template: `
     <section class="ct-page">
       <h1>Mode panne</h1>
-      @if (!isTeacher()) {
-        <p class="info" data-testid="faults-readonly">Lecture seule : seul l'enseignant (rôle TEACHER) injecte ou lève une panne.</p>
+      @if (!isResilienceTester()) {
+        <p class="info" data-testid="faults-readonly">Lecture seule : seul le testeur de résilience (rôle RESILIENCE_TESTER) injecte ou lève une panne.</p>
       }
 
       <mat-card>
@@ -60,7 +60,7 @@ import { ALL_ISSUERS, FAULT_EFFECTS, FaultFormValue, faultFormErrors, toFaultReq
             </table>
           }
         </mat-card-content>
-        @if (isTeacher() && faults().length > 0) {
+        @if (isResilienceTester() && faults().length > 0) {
           <mat-card-actions>
             @if (confirmClear()) {
               <button mat-flat-button color="warn" type="button" [disabled]="busy()" (click)="clearAll()" data-testid="faults-clear-confirm">
@@ -76,7 +76,7 @@ import { ALL_ISSUERS, FAULT_EFFECTS, FaultFormValue, faultFormErrors, toFaultReq
         }
       </mat-card>
 
-      @if (isTeacher()) {
+      @if (isResilienceTester()) {
         <mat-card class="form-card">
           <mat-card-header><mat-card-title>Injecter une panne</mat-card-title></mat-card-header>
           <mat-card-content>
@@ -147,7 +147,7 @@ export class FaultsPageComponent implements OnInit {
   protected readonly columns = ['issuerId', 'mode', 'activatedAt', 'activatedBy'];
   protected readonly summary = (fault: FaultMode) => faultSummary(fault);
 
-  protected readonly isTeacher = computed(() => this.session.roles().includes(Role.TEACHER));
+  protected readonly isResilienceTester = computed(() => this.session.roles().includes(Role.RESILIENCE_TESTER));
   protected readonly faults = signal<FaultMode[]>([]);
   protected readonly issuers = signal<string[]>([ALL_ISSUERS]);
   protected readonly busy = signal(false);

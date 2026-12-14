@@ -4,7 +4,7 @@ import { Role } from '@cartati/shared/api/user';
 
 /**
  * Console du switch (équipe B, PLAN.md) : journal, circuits, mode panne, compensation, réconciliation.
- * Réservée aux rôles ADMIN et TEACHER (contrat switch.yaml) ; l'injection de panne au seul TEACHER et les
+ * Réservée aux rôles ADMIN et RESILIENCE_TESTER (contrat switch.yaml) ; l'injection de panne au seul RESILIENCE_TESTER et les
  * réconciliations de l'émetteur (issuer.yaml : AGENT, ADMIN) à l'ADMIN. Les gardes évitent seulement un écran
  * inutilisable : le contrôle réel est fait par la gateway et les services.
  */
@@ -12,7 +12,7 @@ export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'journal' },
   {
     path: '',
-    canActivateChild: [roleGuard(Role.ADMIN, Role.TEACHER)],
+    canActivateChild: [roleGuard(Role.ADMIN, Role.RESILIENCE_TESTER)],
     children: [
       {
         path: 'journal',

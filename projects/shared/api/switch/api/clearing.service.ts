@@ -113,7 +113,7 @@ export class ClearingService {
 
     /**
      * Contenu CSV d\&#39;un fichier de compensation
-     * CSV UTF-8, séparateur &#x60;;&#x60;, fins de ligne &#x60;\\n&#x60;, une ligne par enregistrement, le premier champ donne son type. L\&#39;empreinte SHA-256 (hexadécimal) de ces octets est &#x60;checksum&#x60; (fichier et événement). &#x60;&#x60;&#x60; H;&lt;fileId&gt;;&lt;issuerId&gt;;&lt;businessDate&gt;;&lt;sequence&gt;;&lt;periodStart&gt;;&lt;periodEnd&gt;;&lt;generatedAt&gt; D;&lt;CAPTURE|REFUND&gt;;&lt;transactionId&gt;;&lt;refundId&gt;;&lt;acquirerId&gt;;&lt;merchantId&gt;;&lt;maskedPan&gt;;&lt;amount&gt;;&lt;currency&gt;;&lt;occurredAt&gt;;&lt;authorizationCode&gt; T;&lt;lineCount&gt;;&lt;captureCount&gt;;&lt;captureTotal&gt;;&lt;refundCount&gt;;&lt;refundTotal&gt;;&lt;netAmount&gt; &#x60;&#x60;&#x60; Lignes &#x60;D&#x60; triées par &#x60;occurredAt&#x60; puis identifiant ; &#x60;refundId&#x60; vide pour une capture ; montants en centimes ; dates ISO 8601 UTC ; PAN masqué uniquement. &#x60;T&#x60; &#x3D; totaux de contrôle (nombre de lignes, sommes, &#x60;netAmount&#x60; &#x3D; captures − remboursements, négatif si l\&#39;émetteur est créditeur). Rôles : ADMIN, TEACHER, service (émetteur). 
+     * CSV UTF-8, séparateur &#x60;;&#x60;, fins de ligne &#x60;\\n&#x60;, une ligne par enregistrement, le premier champ donne son type. L\&#39;empreinte SHA-256 (hexadécimal) de ces octets est &#x60;checksum&#x60; (fichier et événement). &#x60;&#x60;&#x60; H;&lt;fileId&gt;;&lt;issuerId&gt;;&lt;businessDate&gt;;&lt;sequence&gt;;&lt;periodStart&gt;;&lt;periodEnd&gt;;&lt;generatedAt&gt; D;&lt;CAPTURE|REFUND&gt;;&lt;transactionId&gt;;&lt;refundId&gt;;&lt;acquirerId&gt;;&lt;merchantId&gt;;&lt;maskedPan&gt;;&lt;amount&gt;;&lt;currency&gt;;&lt;occurredAt&gt;;&lt;authorizationCode&gt; T;&lt;lineCount&gt;;&lt;captureCount&gt;;&lt;captureTotal&gt;;&lt;refundCount&gt;;&lt;refundTotal&gt;;&lt;netAmount&gt; &#x60;&#x60;&#x60; Lignes &#x60;D&#x60; triées par &#x60;occurredAt&#x60; puis identifiant ; &#x60;refundId&#x60; vide pour une capture ; montants en centimes ; dates ISO 8601 UTC ; PAN masqué uniquement. &#x60;T&#x60; &#x3D; totaux de contrôle (nombre de lignes, sommes, &#x60;netAmount&#x60; &#x3D; captures − remboursements, négatif si l\&#39;émetteur est créditeur). Rôles : ADMIN, RESILIENCE_TESTER, service (émetteur). 
      * @param requestParameters
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
      * @param reportProgress flag to report request and response progress.
@@ -187,7 +187,7 @@ export class ClearingService {
 
     /**
      * Description d\&#39;un fichier de compensation (totaux de contrôle, empreinte)
-     * Rôles : ADMIN, TEACHER, service (émetteur).
+     * Rôles : ADMIN, RESILIENCE_TESTER, service (émetteur).
      * @param requestParameters
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
      * @param reportProgress flag to report request and response progress.
@@ -261,7 +261,7 @@ export class ClearingService {
 
     /**
      * Fichiers de compensation produits
-     * Du plus récent au plus ancien (journée, puis séquence décroissantes), au plus 100. Rôles : ADMIN, TEACHER, service (émetteur). 
+     * Du plus récent au plus ancien (journée, puis séquence décroissantes), au plus 100. Rôles : ADMIN, RESILIENCE_TESTER, service (émetteur). 
      * @param requestParameters
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
      * @param reportProgress flag to report request and response progress.
@@ -344,7 +344,7 @@ export class ClearingService {
 
     /**
      * Produire les fichiers de compensation (déclenchement manuel)
-     * Lance le batch de compensation (Spring Batch) pour une **journée de compensation** et produit un fichier par émetteur (ou pour le seul &#x60;issuerId&#x60; demandé), même vide. Le même batch tourne chaque soir à l\&#39;heure de coupure (23h00 UTC) : il ne produit qu\&#39;un fichier planifié par émetteur et par journée, même avec plusieurs répliques du switch.  **Période couverte** : la journée de compensation &#x60;D&#x60; va de &#x60;D-1&#x60; 23:00:00 UTC (inclus) à &#x60;D&#x60; 23:00:00 UTC (exclu). Un déclenchement avant la fin de la période la couvre jusqu\&#39;à l\&#39;instant du déclenchement (&#x60;periodEnd&#x60;). Chaque nouveau déclenchement d\&#39;une même journée produit un nouveau fichier (&#x60;sequence&#x60; + 1) qui remplace le précédent pour l\&#39;émetteur.  **Contenu** : les opérations qui font circuler l\&#39;argent, horodatées par l\&#39;émetteur (qui fait foi) : captures (&#x60;CAPTURE&#x60;, montant capturé, l\&#39;émetteur doit à l\&#39;acquéreur) et remboursements (&#x60;REFUND&#x60;, l\&#39;acquéreur doit à l\&#39;émetteur) dont la date tombe dans la période. Les autorisations non capturées, les refus et les annulations ne déplacent pas d\&#39;argent et n\&#39;y figurent pas.  Chaque fichier prêt est annoncé sur Kafka (&#x60;clearing.file.ready&#x60;, voir events.yaml) ; l\&#39;émetteur le télécharge (&#x60;GET /api/switch/clearing/files/{fileId}/content&#x60;) et le réconcilie. Rôles : ADMIN, TEACHER. 
+     * Lance le batch de compensation (Spring Batch) pour une **journée de compensation** et produit un fichier par émetteur (ou pour le seul &#x60;issuerId&#x60; demandé), même vide. Le même batch tourne chaque soir à l\&#39;heure de coupure (23h00 UTC) : il ne produit qu\&#39;un fichier planifié par émetteur et par journée, même avec plusieurs répliques du switch.  **Période couverte** : la journée de compensation &#x60;D&#x60; va de &#x60;D-1&#x60; 23:00:00 UTC (inclus) à &#x60;D&#x60; 23:00:00 UTC (exclu). Un déclenchement avant la fin de la période la couvre jusqu\&#39;à l\&#39;instant du déclenchement (&#x60;periodEnd&#x60;). Chaque nouveau déclenchement d\&#39;une même journée produit un nouveau fichier (&#x60;sequence&#x60; + 1) qui remplace le précédent pour l\&#39;émetteur.  **Contenu** : les opérations qui font circuler l\&#39;argent, horodatées par l\&#39;émetteur (qui fait foi) : captures (&#x60;CAPTURE&#x60;, montant capturé, l\&#39;émetteur doit à l\&#39;acquéreur) et remboursements (&#x60;REFUND&#x60;, l\&#39;acquéreur doit à l\&#39;émetteur) dont la date tombe dans la période. Les autorisations non capturées, les refus et les annulations ne déplacent pas d\&#39;argent et n\&#39;y figurent pas.  Chaque fichier prêt est annoncé sur Kafka (&#x60;clearing.file.ready&#x60;, voir events.yaml) ; l\&#39;émetteur le télécharge (&#x60;GET /api/switch/clearing/files/{fileId}/content&#x60;) et le réconcilie. Rôles : ADMIN, RESILIENCE_TESTER. 
      * @param requestParameters
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
      * @param reportProgress flag to report request and response progress.

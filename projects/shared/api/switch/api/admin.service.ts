@@ -102,7 +102,7 @@ export class AdminService {
 
     /**
      * Lever toutes les pannes
-     * Rôle : TEACHER.
+     * Rôle : RESILIENCE_TESTER.
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
      * @param reportProgress flag to report request and response progress.
      */
@@ -170,7 +170,7 @@ export class AdminService {
 
     /**
      * État des circuit breakers et des bulkheads par émetteur (console)
-     * Rôles : TEACHER, ADMIN. Lecture des registres Resilience4j, une entrée par émetteur configuré : état du circuit (CLOSED, OPEN, HALF_OPEN...), taux d\&#39;échec et d\&#39;appels lents sur la fenêtre glissante, appels refusés circuit ouvert, places libres du bulkhead, et panne injectée s\&#39;il y en a une. 
+     * Rôles : RESILIENCE_TESTER, ADMIN. Lecture des registres Resilience4j, une entrée par émetteur configuré : état du circuit (CLOSED, OPEN, HALF_OPEN...), taux d\&#39;échec et d\&#39;appels lents sur la fenêtre glissante, appels refusés circuit ouvert, places libres du bulkhead, et panne injectée s\&#39;il y en a une. 
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
      * @param reportProgress flag to report request and response progress.
      */
@@ -239,7 +239,7 @@ export class AdminService {
 
     /**
      * Pannes actives
-     * Rôles : TEACHER, ADMIN.
+     * Rôles : RESILIENCE_TESTER, ADMIN.
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
      * @param reportProgress flag to report request and response progress.
      */
@@ -308,7 +308,7 @@ export class AdminService {
 
     /**
      * Injecter une panne vers un émetteur
-     * Réservé au rôle **TEACHER** (403 pour tout autre rôle). Remplace la panne active de l\&#39;émetteur visé. - &#x60;SLOW_BANK&#x60; : ajoute &#x60;delayMs&#x60; avant l\&#39;appel à l\&#39;émetteur (au-delà de 5 s : timeout puis reversal) ; - &#x60;BANK_DOWN&#x60; : l\&#39;émetteur ne répond plus (le circuit s\&#39;ouvre, &#x60;BANQUE_INDISPONIBLE&#x60;) ; - &#x60;LOST_RESPONSE&#x60; : l\&#39;émetteur traite la demande mais sa réponse est perdue (EN_ATTENTE puis reversal) ; - &#x60;DUPLICATE_MESSAGE&#x60; : chaque demande est envoyée deux fois à l\&#39;émetteur (qui doit débiter une seule fois) ; - &#x60;NONE&#x60; : retour à la normale. 
+     * Réservé au rôle **RESILIENCE_TESTER** (403 pour tout autre rôle). Remplace la panne active de l\&#39;émetteur visé. - &#x60;SLOW_BANK&#x60; : ajoute &#x60;delayMs&#x60; avant l\&#39;appel à l\&#39;émetteur (au-delà de 5 s : timeout puis reversal) ; - &#x60;BANK_DOWN&#x60; : l\&#39;émetteur ne répond plus (le circuit s\&#39;ouvre, &#x60;BANQUE_INDISPONIBLE&#x60;) ; - &#x60;LOST_RESPONSE&#x60; : l\&#39;émetteur traite la demande mais sa réponse est perdue (EN_ATTENTE puis reversal) ; - &#x60;DUPLICATE_MESSAGE&#x60; : chaque demande est envoyée deux fois à l\&#39;émetteur (qui doit débiter une seule fois) ; - &#x60;NONE&#x60; : retour à la normale. 
      * @param requestParameters
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
      * @param reportProgress flag to report request and response progress.

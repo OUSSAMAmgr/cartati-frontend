@@ -13,7 +13,7 @@ export function safeReturnUrl(returnUrl: string | null | undefined): string {
 }
 
 /**
- * Connexion à la console du switch (rôles ADMIN et TEACHER). Access token en mémoire seulement (AuthSession) :
+ * Connexion à la console du switch (rôles ADMIN et RESILIENCE_TESTER). Access token en mémoire seulement (AuthSession) :
  * un rechargement de la page redemande la connexion.
  */
 @Component({

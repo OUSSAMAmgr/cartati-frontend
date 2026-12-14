@@ -44,10 +44,10 @@ import { Role } from '@cartati/shared/api/user';
 export class AppComponent {
   protected readonly session = inject(AuthSession);
   protected readonly isAdmin = computed(() => this.session.roles().includes(Role.ADMIN));
-  protected readonly canUseConsole = computed(() => this.session.hasAnyRole([Role.ADMIN, Role.TEACHER]));
+  protected readonly canUseConsole = computed(() => this.session.hasAnyRole([Role.ADMIN, Role.RESILIENCE_TESTER]));
   protected readonly roleLabel = computed(() => {
     const roles = this.session.roles();
-    return roles.includes(Role.TEACHER) ? 'Enseignant' : roles.includes(Role.ADMIN) ? 'Administrateur' : roles.join(', ');
+    return roles.includes(Role.RESILIENCE_TESTER) ? 'Testeur de résilience' : roles.includes(Role.ADMIN) ? 'Administrateur' : roles.join(', ');
   });
 
   protected logout(): void {
