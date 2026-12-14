@@ -47,6 +47,18 @@ npm run e2e                # Playwright contre la stack de cartati-socle (GATEWA
 - **Carte** : `isLuhnValid`, `parseExpiry`/`isExpiryValid`, `isCvvValid`, validateurs de formulaire, pipe `maskPan`.
 - **Codes** : `messageForCode`, `REFUSAL_MESSAGES`, `TRANSACTION_STATUS_LABELS`.
 
+## Application `acquirer-web` (équipe A)
+```bash
+npx ng serve acquirer-web    # http://localhost:4200, /api relayé vers http://localhost:8080 (proxy.conf.json)
+```
+- **Boutique** (`/shop`, publique) : catalogue statique (prix en centimes), panier en signals conservé dans
+  `sessionStorage` (références et quantités seulement, jamais de donnée de paiement).
+- **Configuration** : `/shop-config.json` (`shopName`, `merchantKey` = clé publiable `pk_` du commerçant,
+  visible dans `GET /api/acquirer/merchants/me`). En développement, l'écrire dans
+  `projects/acquirer-web/public/shop-config.json` (sans la commiter) ; dans l'image, variables
+  `SHOP_MERCHANT_KEY` et `SHOP_NAME` (script `nginx/40-shop-config.sh` au démarrage). Sans clé, la boutique
+  s'affiche mais le paiement est désactivé.
+
 ## CI et image
 - `.github/workflows/ci.yml` : lint, Jest (couverture), `scripts/check-no-float.sh` (refuse `parseFloat`,
   `toFixed`, `* 100`… hors tests et code généré), clients régénérés depuis les contrats épinglés et comparés
