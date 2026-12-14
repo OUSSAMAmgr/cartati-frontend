@@ -39,6 +39,11 @@ export interface ShopWorld {
   posPayment(cardName: string, amount: number): Promise<{ transactionId: string; status: string; refusalCode?: string }>;
   /** Même paiement POS avec une carte quelconque (ex. virtuelle lue à l'écran de l'app) */
   posPaymentWith(card: CardData, amount: number): Promise<{ transactionId: string; status: string; refusalCode?: string }>;
+  /**
+   * Préchauffage du chemin WALLET (switch → token-service, budget de 1 s) par un paiement jetable : à froid, la
+   * première détokenisation peut dépasser ce budget (refus BANQUE_INDISPONIBLE, cryptogramme consommé).
+   */
+  warmUpWallet(cardName: string): Promise<void>;
   /** Prépayée émise par l'agent (compte PREPAID vide, plafond selon le niveau KYC) */
   issuePrepaid(kycLevel?: 'BASIC' | 'VERIFIED' | 'FULL'): Promise<{ cardId: string; accountId: string; pan: string }>;
   /** Paiement e-commerce par la session de la boutique : l'émetteur envoie un OTP au porteur (EN_ATTENTE) */
@@ -217,6 +222,23 @@ export async function prepareShopWorld(cardNames: readonly string[]): Promise<Sh
       );
       expect([201, 202], `paiement e-commerce : ${JSON.stringify(paid.body)}`).toContain(paid.status);
       return paid.body;
+    },
+    async warmUpWallet(cardName: string) {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const qr = JSON.parse(await this.walletQr(cardName, 100));
+        const transactionId = randomUUID();
+        const paid = await call(
+          api,
+          'POST',
+          '/api/acquirer/payments',
+          merchantUser.token,
+          { transactionId, merchantId: merchant.merchantId, amount: 100, currency: 'MAD', channel: 'WALLET', wallet: { token: qr.token, cryptogram: qr.cryptogram, atc: qr.atc } },
+          { 'Idempotency-Key': transactionId },
+        );
+        if (paid.body?.status === 'AUTORISEE') {
+          return;
+        }
+      }
     },
     async issuePrepaid(kycLevel = 'BASIC' as const) {
       const issued = await expectStatus(

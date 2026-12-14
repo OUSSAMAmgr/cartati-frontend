@@ -34,6 +34,7 @@ export const routes: Routes = [
         path: 'operations',
         loadComponent: () => import('./features/operations/operations-page.component').then((m) => m.OperationsPageComponent),
       },
+      { path: 'wallet', loadComponent: () => import('./features/wallet/wallet-page.component').then((m) => m.WalletPageComponent) },
       { path: 'inbox', loadComponent: () => import('./features/inbox/inbox-page.component').then((m) => m.InboxPageComponent) },
       { path: '', pathMatch: 'full', redirectTo: 'home' },
     ],
