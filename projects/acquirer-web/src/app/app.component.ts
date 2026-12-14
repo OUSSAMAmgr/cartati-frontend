@@ -19,6 +19,7 @@ import { CartStore } from './features/shop/cart.store';
       <span class="ct-spacer"></span>
       @if (isMerchant()) {
         <a mat-button routerLink="/terminal" routerLinkActive="active" data-testid="nav-terminal">Terminal</a>
+        <a mat-button routerLink="/merchant" routerLinkActive="active" data-testid="nav-merchant">Transactions</a>
       }
       <a
         mat-button
