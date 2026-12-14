@@ -3,11 +3,22 @@ import { defineConfig, devices } from '@playwright/test';
 /**
  * Playwright contre la stack Compose de cartati-socle (parcours complets au lot L23).
  *   GATEWAY_URL : point d'entrée de l'API (Nginx du socle), défaut http://localhost:8080
- *   E2E_BASE_URL : front servi (image Nginx ou ng serve déjà lancé). Sans elle, Playwright lance
+ *   E2E_BASE_URL : front A servi (image Nginx ou ng serve déjà lancé). Sans elle, Playwright lance
  *   `ng serve acquirer-web` sur 4200 (ou réutilise celui qui tourne).
+ *   E2E_CARDHOLDER_URL : app porteur servie (image ou ng serve). Sans elle : `ng serve cardholder-app` sur 8100.
  *   E2E_ADMIN_PASSWORD (et E2E_ADMIN_PHONE) : admin de la stack, pour préparer les données par l'API.
+ * Un seul projet : `npx playwright test --config e2e/playwright.config.ts --project cardholder`.
  */
 const externalFront = process.env['E2E_BASE_URL'];
+const externalCardholder = process.env['E2E_CARDHOLDER_URL'];
+
+const devServer = (app: string, port: number) => ({
+  command: `npx ng serve ${app} --port ${port}`,
+  cwd: '..',
+  url: `http://localhost:${port}`,
+  reuseExistingServer: true,
+  timeout: 180_000,
+});
 
 export default defineConfig({
   testDir: './tests',
@@ -23,17 +34,23 @@ export default defineConfig({
   reporter: [['list'], ['html', { open: 'never', outputFolder: '../playwright-report' }]],
   outputDir: '../test-results',
   use: {
-    baseURL: externalFront ?? 'http://localhost:4200',
     trace: 'retain-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
-  webServer: externalFront
-    ? undefined
-    : {
-        command: 'npx ng serve acquirer-web --port 4200',
-        cwd: '..',
-        url: 'http://localhost:4200',
-        reuseExistingServer: true,
-        timeout: 180_000,
-      },
+  projects: [
+    {
+      name: 'acquirer',
+      testMatch: /(acquirer-.*|stack)\.spec\.ts$/,
+      use: { ...devices['Desktop Chrome'], baseURL: externalFront ?? 'http://localhost:4200' },
+    },
+    {
+      // App porteur dans un navigateur mobile (même code que l'APK Android)
+      name: 'cardholder',
+      testMatch: /cardholder-.*\.spec\.ts$/,
+      use: { ...devices['Pixel 7'], baseURL: externalCardholder ?? 'http://localhost:8100' },
+    },
+  ],
+  webServer: [
+    ...(externalFront ? [] : [devServer('acquirer-web', 4200)]),
+    ...(externalCardholder ? [] : [devServer('cardholder-app', 8100)]),
+  ],
 });
