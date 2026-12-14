@@ -14,6 +14,6 @@ export enum Role {
     AGENT = 'AGENT',
     CLIENT = 'CLIENT',
     MERCHANT = 'MERCHANT',
-    TEACHER = 'TEACHER'
+    RESILIENCE_TESTER = 'RESILIENCE_TESTER'
 }
 

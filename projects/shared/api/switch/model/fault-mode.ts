@@ -17,7 +17,7 @@ export interface FaultMode {
     activatedAt: string;
     expiresAt?: string;
     /**
-     * Identifiant de l\'enseignant
+     * Identifiant du testeur de résilience
      */
     activatedBy?: string;
 }

@@ -116,7 +116,7 @@ export class TransactionsService {
 
     /**
      * État d\&#39;une transaction dans le journal du switch
-     * Utilisé par l\&#39;acquéreur pour sortir une transaction de l\&#39;état EN_ATTENTE (interrogation périodique), et par la console. Rôles : service (acquéreur), ADMIN, TEACHER. 
+     * Utilisé par l\&#39;acquéreur pour sortir une transaction de l\&#39;état EN_ATTENTE (interrogation périodique), et par la console. Rôles : service (acquéreur), ADMIN, RESILIENCE_TESTER. 
      * @param requestParameters
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
      * @param reportProgress flag to report request and response progress.
@@ -190,7 +190,7 @@ export class TransactionsService {
 
     /**
      * Rechercher dans le journal (console du switch)
-     * Liste paginée et filtrable, triée par date décroissante (PAN masqué). Rôles : ADMIN, TEACHER. Lien vers la trace : les spans de tous les services portent le tag &#x60;transactionId&#x60;, la console ouvre donc Jaeger sur &#x60;/search?service&#x3D;switch-service&amp;tags&#x3D;{\&quot;transactionId\&quot;:\&quot;&lt;id&gt;\&quot;}&#x60;. 
+     * Liste paginée et filtrable, triée par date décroissante (PAN masqué). Rôles : ADMIN, RESILIENCE_TESTER. Lien vers la trace : les spans de tous les services portent le tag &#x60;transactionId&#x60;, la console ouvre donc Jaeger sur &#x60;/search?service&#x3D;switch-service&amp;tags&#x3D;{\&quot;transactionId\&quot;:\&quot;&lt;id&gt;\&quot;}&#x60;. 
      * @param requestParameters
      * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
      * @param reportProgress flag to report request and response progress.
