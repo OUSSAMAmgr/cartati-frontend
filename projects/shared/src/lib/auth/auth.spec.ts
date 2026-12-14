@@ -9,6 +9,7 @@ import { AUTH_CLOCK } from './auth.config';
 import { AuthSession } from './auth-session';
 import { authGuard, roleGuard } from './guards';
 import { decodeJwt } from './jwt';
+import { NEW_PASSWORD_PATTERN, safeReturnUrl } from './password-rules';
 import { REFRESH_TOKEN_STORE, RefreshTokenStore } from './refresh-token-store';
 
 const loginResponse = (overrides: Record<string, unknown> = {}) => ({
@@ -144,5 +145,19 @@ describe('decodeJwt', () => {
   it('returns_null_for_garbage', () => {
     expect(decodeJwt('not-a-jwt')).toBeNull();
     expect(decodeJwt('a.%%%.c')).toBeNull();
+  });
+});
+
+describe('règles de mot de passe et de retour après connexion', () => {
+  it('returns_only_to_internal_urls_with_the_application_fallback', () => {
+    expect(safeReturnUrl('/tabs/inbox', '/tabs/home')).toBe('/tabs/inbox');
+    expect(safeReturnUrl(null, '/tabs/home')).toBe('/tabs/home');
+    expect(safeReturnUrl('//evil.example', '/tabs/home')).toBe('/tabs/home');
+    expect(safeReturnUrl('/login?x=1', '/tabs/home')).toBe('/tabs/home');
+  });
+
+  it('applies_the_user_contract_password_rule', () => {
+    expect(NEW_PASSWORD_PATTERN.test('Nouveau-2026')).toBe(true);
+    expect(NEW_PASSWORD_PATTERN.test('court1A')).toBe(false);
   });
 });
