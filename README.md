@@ -65,6 +65,16 @@ npx ng serve acquirer-web    # http://localhost:4200, /api relayé vers http://l
   l'envoi et `Idempotency-Key` = transactionId (double clic = un seul paiement), modale OTP (compteur d'essais),
   écran « en attente » qui interroge la session (2 s puis backoff, ~2 min) sur délai dépassé, erreur réseau ou
   `ISSUER_TIMEOUT` : jamais « accepté » sans réponse du serveur. PAN, CVV et OTP ne sont jamais stockés.
+- **Connexion commerçant** (`/login`, `/change-password`, `/forbidden`) : utilisateur MERCHANT de user-service,
+  access token en mémoire (un rechargement redemande la connexion). Terminal et espace commerçant sont gardés
+  par `roleGuard(Role.MERCHANT)` ; le commerçant (`merchantId`) est lu par `GET /merchants/me`.
+- **Terminal** (`/terminal`) : pavé numérique de TPE (le montant se remplit par la droite, en centimes, clavier
+  physique accepté), onglet « Carte » (canal POS, PAN/MM-AA/CVV) et onglet « Mobile » (canal WALLET) : scan du
+  QR à la caméra (`@zxing/ngx-scanner`, chargé à la demande) ou collage du contenu du QR (secours de démo). Le
+  QR est la réponse du token-service (`{token, cryptogram, atc, amount, expiresAt…}`) ; seul
+  `{token, cryptogram, atc}` est envoyé, le montant du QR remplit le pavé vide et un QR expiré ou d'un autre
+  montant est signalé avant l'envoi. `transactionId` généré à l'ouverture de la vente (`Idempotency-Key`),
+  même écran « en attente » que la boutique, ticket (PAN masqué, code d'autorisation, canal).
 
 ## Tests Playwright (`e2e/`)
 ```bash
@@ -73,7 +83,9 @@ E2E_BASE_URL=http://localhost:4200 E2E_ADMIN_PASSWORD=... npm run e2e   # contre
 ```
 Les données (commerçant, porteur, compte, cartes) sont créées par l'API de la stack (`e2e/support/stack-api.ts`).
 `acquirer-shop.spec.ts` : paiement accepté après OTP avec double clic (une requête, un débit), refus carte
-bloquée, saisie invalide, reprise après rechargement ; aucune violation de CSP tolérée. Le front doit être
+bloquée, saisie invalide, reprise après rechargement. `acquirer-terminal.spec.ts` : connexion exigée, carte
+au terminal (double appui = une requête, un débit), QR du portefeuille collé accepté puis refusé s'il est rejoué.
+Aucune violation de CSP tolérée. Le front doit être
 servi sur une origine autorisée par la gateway (`CORS_ALLOWED_ORIGINS`, 4200 pour le front A).
 
 ## CI et image
