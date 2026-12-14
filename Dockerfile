@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Image d'une application du workspace : build Angular (node) puis Nginx qui sert le SPA et relaie /api.
-#   docker build --build-arg APP=acquirer-web -t cartati/acquirer-web .
+#   docker build --build-arg APP=acquirer-web -t cartati/acquirer-web .   (ou APP=cardholder-app, port 8100)
 #   docker run -p 4200:8080 -e GATEWAY_URL=http://host.docker.internal:8080 cartati/acquirer-web
 # APP : projet « application » d'angular.json (scripts/apps.sh). GATEWAY_URL : Nginx du socle (gateway).
 # acquirer-web : SHOP_MERCHANT_KEY (clé publiable pk_ du commerçant de la boutique) et SHOP_NAME, lus au démarrage.
