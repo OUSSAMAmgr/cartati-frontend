@@ -4,7 +4,7 @@ import { SHORT, reconcileFile, searchJournal } from '../support/console-ui';
 import { ADMIN_PASSWORD, ADMIN_PHONE, ShopWorld, clearFaults, createStaffUser, prepareShopWorld } from '../support/stack-api';
 
 /**
- * Console du switch (L23, équipe B) contre la stack Compose réelle : l'enseignant injecte une panne et la voit
+ * Console du switch (L23, équipe B) contre la stack Compose réelle : le testeur de résilience injecte une panne et la voit
  * dans le journal et les circuits ; l'administrateur produit un fichier de compensation, le télécharge et ouvre
  * la réconciliation de l'émetteur. Prérequis : stack commune ; console servie sur E2E_CONSOLE_URL (ou ng serve).
  */
@@ -12,7 +12,7 @@ test.describe.configure({ mode: 'serial' });
 test.skip(!ADMIN_PASSWORD, 'E2E_ADMIN_PASSWORD non défini (mot de passe de l’admin de la stack)');
 
 let world: ShopWorld;
-let teacher: { phone: string; password: string };
+let tester: { phone: string; password: string };
 let consoleErrors: string[] = [];
 
 test.beforeEach(({ page }) => {
@@ -31,13 +31,13 @@ test.afterEach(() => {
 test.beforeAll(async () => {
   test.setTimeout(120_000);
   world = await prepareShopWorld(['main']);
-  teacher = await createStaffUser('TEACHER');
+  tester = await createStaffUser('RESILIENCE_TESTER');
 });
 
 test.afterAll(async () => {
   // Jamais de panne laissée active pour les scénarios suivants, même si un test a échoué
-  if (teacher) {
-    await clearFaults(teacher);
+  if (tester) {
+    await clearFaults(tester);
   }
   await world?.dispose();
 });
@@ -57,10 +57,10 @@ test('un commerçant est refusé', async ({ page }) => {
   await expect(page.getByTestId('nav-journal')).toHaveCount(0);
 });
 
-test('enseignant : banque en panne injectée, refus visible dans le journal et les circuits, puis levée', async ({ page }) => {
-  await login(page, teacher.phone, teacher.password);
+test('testeur de résilience : banque en panne injectée, refus visible dans le journal et les circuits, puis levée', async ({ page }) => {
+  await login(page, tester.phone, tester.password);
   await expect(page).toHaveURL(/\/journal$/);
-  await expect(page.getByTestId('current-role')).toHaveText('Enseignant');
+  await expect(page.getByTestId('current-role')).toHaveText('Testeur de résilience');
   await expect(page.getByTestId('nav-reconciliations')).toHaveCount(0);
 
   // Injection de la panne

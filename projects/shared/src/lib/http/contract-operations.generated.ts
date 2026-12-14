@@ -1,8 +1,8 @@
-// Généré par scripts/contract-operations.mjs depuis les contrats contracts-v1.6.0. Ne pas modifier à la main.
+// Généré par scripts/contract-operations.mjs depuis les contrats contracts-v2.0.0. Ne pas modifier à la main.
 /* eslint-disable */
 import type { ContractOperation } from './contract-operation';
 
-export const CONTRACTS_VERSION = 'contracts-v1.6.0';
+export const CONTRACTS_VERSION = 'contracts-v2.0.0';
 
 export const CONTRACT_OPERATIONS: readonly ContractOperation[] = [
   { method: 'POST', path: '/api/acquirer/checkout/sessions/{sessionId}/otp', pattern: /^\/api\/acquirer\/checkout\/sessions\/[^\/]+\/otp$/, operationId: 'acquirer.submitCheckoutOtp', timeoutMs: 15000, idempotencyKey: false },

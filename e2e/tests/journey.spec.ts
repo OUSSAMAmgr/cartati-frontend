@@ -8,7 +8,7 @@ import { ADMIN_PASSWORD, ADMIN_PHONE, ShopWorld, clearFaults, createStaffUser, p
  *   boutique (front A) → OTP lu dans la boîte SMS de l'app porteur (front C) → paiement accepté → opération dans
  *   l'app → capture et remboursement partiel (espace commerçant, front A) → journal, compensation et réconciliation
  *   sans écart pour la transaction (console du switch, front B) ;
- * puis le même parcours avec une panne injectée par l'enseignant depuis la console (réponse perdue) : la boutique
+ * puis le même parcours avec une panne injectée par le testeur de résilience depuis la console (réponse perdue) : la boutique
  * reste « en attente » (jamais « accepté »), puis le reversal annule le paiement sans débit.
  * Prérequis : stack commune ; fronts servis sur E2E_BASE_URL, E2E_CARDHOLDER_URL, E2E_CONSOLE_URL (images Nginx
  * conseillées) ; E2E_ADMIN_PASSWORD.
@@ -21,7 +21,7 @@ const CONSOLE_URL = process.env['E2E_CONSOLE_URL'] ?? 'http://localhost:4300';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 let world: ShopWorld;
-let teacher: { phone: string; password: string };
+let tester: { phone: string; password: string };
 const contexts: BrowserContext[] = [];
 let cspErrors: string[] = [];
 
@@ -51,7 +51,7 @@ async function closeFront(page: Page): Promise<void> {
 test.beforeAll(async () => {
   test.setTimeout(120_000);
   world = await prepareShopWorld(['main']);
-  teacher = await createStaffUser('TEACHER');
+  tester = await createStaffUser('RESILIENCE_TESTER');
 });
 
 test.beforeEach(({ page }) => {
@@ -66,8 +66,8 @@ test.afterEach(async () => {
 
 test.afterAll(async () => {
   // Jamais de panne laissée active, même si le scénario a échoué
-  if (teacher) {
-    await clearFaults(teacher);
+  if (tester) {
+    await clearFaults(tester);
   }
   await world?.dispose();
 });
@@ -206,10 +206,10 @@ test('avec panne : réponse perdue, la boutique reste en attente puis le reversa
   test.setTimeout(300_000);
   const before = await world.available();
 
-  // 1. L'enseignant injecte « réponse perdue » vers l'émetteur depuis la console
-  const teacherConsole = await openFront(browser, CONSOLE_URL, 'Desktop Chrome');
-  await consoleLogin(teacherConsole, teacher.phone, teacher.password);
-  await applyFault(teacherConsole, 'Réponse perdue');
+  // 1. Le testeur de résilience injecte « réponse perdue » vers l'émetteur depuis la console
+  const testerConsole = await openFront(browser, CONSOLE_URL, 'Desktop Chrome');
+  await consoleLogin(testerConsole, tester.phone, tester.password);
+  await applyFault(testerConsole, 'Réponse perdue');
 
   // 2. Achat à la boutique : la réponse de la banque se perd, la page attend (jamais « accepté »)
   const transactionId = await shopCheckout(page);
@@ -217,16 +217,16 @@ test('avec panne : réponse perdue, la boutique reste en attente puis le reversa
   await expect(page.getByTestId('checkout-result')).toHaveCount(0);
 
   // 3. Le journal du switch montre la transaction en attente (timeout de l'émetteur)
-  await searchJournal(teacherConsole, transactionId, async (row) => {
+  await searchJournal(testerConsole, transactionId, async (row) => {
     await expect(row.getByTestId('row-status')).toHaveText('En attente', SHORT);
     await expect(row.getByTestId('row-outcome')).toContainText('ISSUER_TIMEOUT', SHORT);
   });
 
   // 4. Fin de la panne : le reversal libère la provision, la boutique affiche l'annulation
-  await teacherConsole.getByTestId('nav-faults').click();
-  await teacherConsole.getByTestId('faults-clear').click();
-  await teacherConsole.getByTestId('faults-clear-confirm').click();
-  await expect(teacherConsole.getByTestId('faults-none')).toBeVisible();
+  await testerConsole.getByTestId('nav-faults').click();
+  await testerConsole.getByTestId('faults-clear').click();
+  await testerConsole.getByTestId('faults-clear-confirm').click();
+  await expect(testerConsole.getByTestId('faults-none')).toBeVisible();
 
   const result = page.getByTestId('checkout-result');
   await expect(result).toHaveAttribute('data-outcome', 'refused', { timeout: 150_000 });
@@ -235,7 +235,7 @@ test('avec panne : réponse perdue, la boutique reste en attente puis le reversa
 
   // 5. Journal : annulée, reversal acquitté
   await searchJournal(
-    teacherConsole,
+    testerConsole,
     transactionId,
     async (row) => {
       await expect(row.getByTestId('row-status')).toHaveText('Annulée', SHORT);

@@ -68,7 +68,7 @@ describe('auth', () => {
       expect(user).toEqual({ userId: 'u-7', roles: [Role.MERCHANT], passwordChangeRequired: false });
       expect(session.isAuthenticated()).toBe(true);
       expect(session.hasAnyRole([Role.ADMIN, Role.MERCHANT])).toBe(true);
-      expect(session.hasAnyRole([Role.TEACHER])).toBe(false);
+      expect(session.hasAnyRole([Role.RESILIENCE_TESTER])).toBe(false);
       expect(await store.get()).toBe('refresh-7');
       expect(session.tokenAgeSeconds()).toBe(30);
     });
@@ -126,7 +126,7 @@ describe('auth', () => {
 
     it('sends_a_user_without_the_role_to_forbidden', async () => {
       await login();
-      expect(serialize(await runGuard(roleGuard(Role.TEACHER), '/console/faults'))).toBe('/forbidden');
+      expect(serialize(await runGuard(roleGuard(Role.RESILIENCE_TESTER), '/console/faults'))).toBe('/forbidden');
     });
 
     it('forces_the_password_change_first', async () => {
