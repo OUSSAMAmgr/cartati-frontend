@@ -147,19 +147,50 @@ appartient au porteur du JWT) :
 - **SMS** : boîte simulée de l'émetteur relue toutes les 5 s tant que l'onglet est affiché (`exhaustMap`, sans
   retry), code OTP mis en avant, grisé après 5 min. L'OTP n'est jamais journalisé ni conservé par l'app.
 
+## Application `switch-console` (équipe B)
+```bash
+npx ng serve switch-console  # http://localhost:4300, /api relayé vers http://localhost:8080 (proxy.conf.json)
+docker run -p 4300:8080 -e GATEWAY_URL=http://host.docker.internal:8080 -e JAEGER_URL=http://localhost:16686 cartati/switch-console
+```
+Réservée aux rôles **ADMIN** et **TEACHER** (garde `roleGuard`, contrôle réel par la gateway et le switch) ;
+l'origine `http://localhost:4300` est dans `CORS_ALLOWED_ORIGINS` de la gateway (socle, CFL-64).
+- **Journal** (`/journal`) : `GET /api/switch/transactions`, filtres dans l'URL (`tx`, `status`, `issuer`, `merchant`,
+  `from`/`to` en jours UTC, fin envoyée au lendemain 00:00Z), PAN masqué, code de refus ou motif d'attente, latence
+  de l'émetteur, état du reversal, lien **Jaeger** (`<JAEGER_URL>/search?service=switch-service&tags={"transactionId":…}` :
+  aucun traceId n'est stocké, chaque span porte le tag `transactionId`). `JAEGER_URL` est lue au démarrage de l'image
+  (`/console-config.json`, script `nginx/41-console-config.sh`, http(s) seulement).
+- **Circuits** (`/circuits`) : état Resilience4j par émetteur (taux d'échec et d'appels lents, refus circuit ouvert,
+  bulkhead, panne injectée), relu toutes les 3 s (`exhaustMap`).
+- **Mode panne** (`/faults`) : le TEACHER choisit l'émetteur (ou `ALL`) et la panne (`SLOW_BANK` avec délai obligatoire,
+  `BANK_DOWN`, `LOST_RESPONSE`, `DUPLICATE_MESSAGE`, `NONE`), une durée facultative, et lève toutes les pannes
+  (confirmation en deux clics) ; l'ADMIN voit les pannes actives en lecture seule. Effet attendu affiché sous le choix.
+- **Compensation** (`/clearing`) : fichiers (journée, émetteur), production manuelle (jamais rejouée
+  automatiquement), téléchargement du CSV (Blob, BOM UTF-8), et pour l'ADMIN « Réconcilier » (idempotent par fichier).
+- **Réconciliations** (`/reconciliations`, ADMIN : `issuer.yaml` les réserve à AGENT et ADMIN) : liste de l'émetteur,
+  détail avec totaux fichier / émetteur et écarts par type (`MANQUANT_CHEZ_EMETTEUR`, `MANQUANT_DANS_FICHIER`,
+  `MONTANT_DIFFERENT`).
+
 ## Tests Playwright (`e2e/`)
 ```bash
 E2E_ADMIN_PASSWORD=<mot de passe admin de la stack> npm run e2e   # lance ng serve acquirer-web si besoin
 E2E_BASE_URL=http://localhost:4200 E2E_ADMIN_PASSWORD=... npm run e2e   # contre l'image Nginx déjà lancée
 E2E_ADMIN_PASSWORD=... npm run e2e -- --project cardholder              # app porteur seule (Pixel 7, port 8100)
+E2E_CONSOLE_URL=http://localhost:4300 E2E_ADMIN_PASSWORD=... npm run e2e -- --project console  # console du switch
 ```
+Sans `E2E_BASE_URL`, `E2E_CARDHOLDER_URL` ou `E2E_CONSOLE_URL`, Playwright lance le `ng serve` correspondant ;
+sur une machine chargée, préférer les images Nginx (trois `ng serve` et la stack saturent la machine de dev).
+`switch-console.spec.ts` (projet `console`) : commerçant refusé ; l'enseignant injecte `BANK_DOWN` (SLOW_BANK sans
+délai refusé par le formulaire), un paiement est refusé `BANQUE_INDISPONIBLE` sans débit, la panne apparaît sur le
+circuit, le journal retrouve la transaction par son id (PAN masqué, lien Jaeger sur le tag), puis toutes les pannes
+sont levées ; l'administrateur (lecture seule des pannes) produit le fichier de la journée, télécharge le CSV
+(`H;<fileId>;BANK_C;…`, aucun PAN complet) et ouvre la réconciliation de l'émetteur.
 Les données (commerçant, porteur, compte, cartes) sont créées par l'API de la stack (`e2e/support/stack-api.ts`).
 `acquirer-shop.spec.ts` : paiement accepté après OTP avec double clic (une requête, un débit), refus carte
 bloquée, saisie invalide, reprise après rechargement. `acquirer-terminal.spec.ts` : connexion exigée, carte
 au terminal (double appui = une requête, un débit), QR du portefeuille collé accepté puis refusé s'il est rejoué. `acquirer-merchant.spec.ts` : filtres (URL), annulation (provision libérée),
 capture puis remboursement partiel plafonné, relevé et CSV. Aucune violation de CSP tolérée. Un seul worker :
 les scénarios partagent la stack. Le front doit être
-servi sur une origine autorisée par la gateway (`CORS_ALLOWED_ORIGINS`, 4200 pour le front A, 8100 pour l'app porteur).
+servi sur une origine autorisée par la gateway (`CORS_ALLOWED_ORIGINS`, 4200 pour le front A, 8100 pour l'app porteur, 4300 pour la console).
 `cardholder-app.spec.ts` (projet `cardholder`, Pixel 7) : connexion refusée ; consulter ses cartes, bloquer
 (paiement POS alors refusé `CARTE_BLOQUEE`), débloquer, opposition pour perte ; plafonds (saisie refusée,
 enregistrés, maximum de la banque) et PAN complet après ré-authentification ; SMS d'OTP d'un paiement en ligne
