@@ -224,8 +224,12 @@ export async function prepareShopWorld(cardNames: readonly string[]): Promise<Sh
       return paid.body;
     },
     async warmUpWallet(cardName: string) {
-      for (let attempt = 0; attempt < 3; attempt++) {
-        const qr = JSON.parse(await this.walletQr(cardName, 100));
+      // Préchauffage : les erreurs (503 du provisioning, refus BANQUE_INDISPONIBLE) sont attendues à froid
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const qr = await this.walletQr(cardName, 100).then(JSON.parse, () => null);
+        if (!qr) {
+          continue;
+        }
         const transactionId = randomUUID();
         const paid = await call(
           api,

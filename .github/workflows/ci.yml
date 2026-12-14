@@ -1,6 +1,7 @@
 # Pipeline du frontend commun : lint → tests Jest → contrôle « pas de float » → clients générés à jour
-# → build de la lib et de chaque application → image Nginx par application (GHCR, sur push uniquement).
-# - Pull Request : tout sauf la publication des images.
+# → build de la lib et de chaque application → image Nginx par application (GHCR, sur push uniquement)
+# → APK de démo de l'app porteur (artefact, sur push).
+# - Pull Request : tout sauf la publication des images et l'APK.
 # - Push develop : + images (tags <sha> et develop). Push main : + images (<sha> et latest).
 # Dépôt cartati-socle (contrats épinglés par contracts.version) : variable SOCLE_REPOSITORY
 # (défaut <owner>/cartati-socle) ; secret SOCLE_READ_TOKEN (défaut GITHUB_TOKEN, socle public).
@@ -118,3 +119,30 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           cache-from: type=gha,scope=${{ matrix.app }}
           cache-to: type=gha,mode=max,scope=${{ matrix.app }}
+
+  # APK de démo de l'app porteur (Capacitor 6) : le SDK Android est préinstallé sur ubuntu-latest (ANDROID_HOME)
+  android:
+    name: APK de démo cardholder-app
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci --no-audit --no-fund
+      - name: APK debug
+        run: scripts/build-android.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cartati-porteur-debug-apk
+          path: dist/cartati-porteur-debug.apk
+          retention-days: 14
