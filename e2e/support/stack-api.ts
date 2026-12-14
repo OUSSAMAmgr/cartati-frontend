@@ -32,6 +32,8 @@ export interface ShopWorld {
   otpOf(transactionId: string): Promise<string>;
   /** QR du portefeuille (app porteur) : carte ajoutée au portefeuille puis cryptogramme pour ce montant */
   walletQr(cardName: string, amount: number): Promise<string>;
+  /** Paiement au terminal (POS) par l'API, avec le jeton du commerçant ; renvoie le paiement */
+  posPayment(cardName: string, amount: number): Promise<{ transactionId: string; status: string }>;
   dispose(): Promise<void>;
 }
 
@@ -149,6 +151,33 @@ export async function prepareShopWorld(cardNames: readonly string[]): Promise<Sh
       );
       // Ce que l'app porteur met dans le QR : la réponse du token-service telle quelle
       return JSON.stringify(cryptogram);
+    },
+    async posPayment(cardName: string, amount: number) {
+      const card = cards[cardName];
+      const transactionId = randomUUID();
+      const response = await call(
+        api,
+        'POST',
+        '/api/acquirer/payments',
+        merchantUser.token,
+        {
+          transactionId,
+          merchantId: merchant.merchantId,
+          amount,
+          currency: 'MAD',
+          channel: 'POS',
+          card: { pan: card.pan, expiryMonth: card.expiryMonth, expiryYear: card.expiryYear, cvv: card.cvv },
+        },
+        { 'Idempotency-Key': transactionId },
+      );
+      expect([201, 202], `paiement POS de ${amount} centimes : ${JSON.stringify(response.body)}`).toContain(response.status);
+      // 202 ISSUER_TIMEOUT (stack lente) : décision attendue comme le ferait le terminal (lecture du statut)
+      let payment = response.body;
+      for (let attempt = 0; payment.status === 'EN_ATTENTE' && attempt < 30; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        payment = await expectStatus(call(api, 'GET', `/api/acquirer/payments/${transactionId}`, merchantUser.token), 200, 'statut du paiement');
+      }
+      return payment;
     },
     async dispose() {
       await api.dispose();

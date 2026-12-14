@@ -1,0 +1,134 @@
+<a mat-button routerLink="/merchant">← Transactions</a>
+
+@if (store.loading() && !store.payment()) {
+  <mat-progress-bar mode="indeterminate" />
+}
+@if (store.loadError()) {
+  <p class="error" role="alert" data-testid="detail-error">{{ store.loadError() }}</p>
+}
+
+@if (store.payment(); as payment) {
+  <div class="grid">
+    <mat-card data-testid="payment-detail">
+      <h2>{{ payment.amount | money }} · <span data-testid="detail-status">{{ statusLabels[payment.status] }}</span></h2>
+      <dl>
+        <dt>Transaction</dt>
+        <dd class="tx" data-testid="detail-transaction-id">{{ payment.transactionId }}</dd>
+        <dt>Date</dt>
+        <dd>{{ payment.createdAt | date: 'dd/MM/yyyy HH:mm:ss' }}</dd>
+        <dt>Canal</dt>
+        <dd>{{ payment.channel }}</dd>
+        <dt>Carte</dt>
+        <dd>{{ payment.maskedPan ?? '—' }}</dd>
+        @if (payment.authorizationCode) {
+          <dt>Autorisation</dt>
+          <dd>{{ payment.authorizationCode }}</dd>
+        }
+        @if (payment.orderReference) {
+          <dt>Commande</dt>
+          <dd>{{ payment.orderReference }}</dd>
+        }
+        @if (payment.capturedAmount !== undefined && payment.capturedAmount !== null) {
+          <dt>Capturé</dt>
+          <dd class="ct-amount" data-testid="detail-captured">{{ payment.capturedAmount | money }}</dd>
+        }
+        @if (payment.refundedAmount) {
+          <dt>Remboursé</dt>
+          <dd class="ct-amount" data-testid="detail-refunded">{{ payment.refundedAmount | money }}</dd>
+        }
+        @if (store.canRefund()) {
+          <dt>Remboursable</dt>
+          <dd class="ct-amount" data-testid="detail-refundable">{{ store.refundable() | money }}</dd>
+        }
+      </dl>
+
+      @if (store.notice()) {
+        <p class="notice" role="status" data-testid="detail-notice">{{ store.notice() }}</p>
+      }
+      @if (store.actionError()) {
+        <p class="error" role="alert" data-testid="action-error">{{ store.actionError() }}</p>
+      }
+
+      <div class="actions">
+        @if (store.canCapture()) {
+          @if (confirming() === 'capture') {
+            <button mat-flat-button color="primary" type="button" [disabled]="!!store.busy()" data-testid="confirm-capture" (click)="confirm('capture')">
+              Confirmer la capture de {{ payment.amount | money }}
+            </button>
+          } @else {
+            <button mat-stroked-button type="button" [disabled]="!!store.busy()" data-testid="capture" (click)="confirming.set('capture')">Capturer</button>
+          }
+        }
+        @if (store.canCancel()) {
+          @if (confirming() === 'cancel') {
+            <button mat-flat-button color="warn" type="button" [disabled]="!!store.busy()" data-testid="confirm-cancel" (click)="confirm('cancel')">
+              Confirmer l'annulation
+            </button>
+          } @else {
+            <button mat-stroked-button type="button" [disabled]="!!store.busy()" data-testid="cancel" (click)="confirming.set('cancel')">Annuler le paiement</button>
+          }
+        }
+        @if (confirming()) {
+          <button mat-button type="button" (click)="confirming.set(null)">Ne rien faire</button>
+        }
+        @if (store.canRefund() && !refundOpen()) {
+          <button mat-stroked-button type="button" [disabled]="!!store.busy()" data-testid="refund" (click)="openRefund()">Rembourser</button>
+        }
+      </div>
+      @if (store.busy()) {
+        <mat-progress-bar mode="indeterminate" />
+      }
+
+      @if (refundOpen()) {
+        <form [formGroup]="refundForm" (ngSubmit)="submitRefund()" class="refund" data-testid="refund-form">
+          <mat-form-field appearance="outline">
+            <mat-label>Montant à rembourser (MAD)</mat-label>
+            <input matInput formControlName="amount" inputmode="decimal" data-testid="refund-amount" />
+            <mat-hint>Au plus {{ store.refundable() | money }}</mat-hint>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Motif (facultatif)</mat-label>
+            <input matInput formControlName="reason" maxlength="140" data-testid="refund-reason" />
+          </mat-form-field>
+          @if (refundProblem()) {
+            <p class="error" role="alert" data-testid="refund-problem">{{ refundProblem() }}</p>
+          }
+          <div class="actions">
+            <button mat-flat-button color="primary" type="submit" [disabled]="!!store.busy()" data-testid="refund-submit">Rembourser</button>
+            <button mat-button type="button" (click)="refundOpen.set(false)">Fermer</button>
+          </div>
+        </form>
+      }
+    </mat-card>
+
+    <mat-card>
+      <h3>Historique des statuts</h3>
+      <ol class="history" data-testid="status-history">
+        @for (change of history(); track $index) {
+          <li>
+            <strong>{{ changeLabel(change) }}</strong><br />
+            <small>{{ change.at | date: 'dd/MM/yyyy HH:mm:ss' }}</small>
+          </li>
+        }
+      </ol>
+
+      <h3>Remboursements</h3>
+      @if (store.refunds().length === 0) {
+        <p>Aucun remboursement.</p>
+      } @else {
+        <ol class="history" data-testid="refund-list">
+          @for (refund of store.refunds(); track refund.refundId) {
+            <li>
+              <strong class="ct-amount">{{ refund.amount | money }}</strong>
+              @if (refund.reason) {
+                · {{ refund.reason }}
+              }
+              <br />
+              <small>{{ refund.createdAt | date: 'dd/MM/yyyy HH:mm:ss' }}</small>
+            </li>
+          }
+        </ol>
+      }
+    </mat-card>
+  </div>
+}
