@@ -90,12 +90,29 @@ npx ng serve cardholder-app  # http://localhost:8100, /api relayé vers http://l
 ```
 Ionic 8 (composants standalone de `@ionic/angular/standalone`, style `md` partout) + Capacitor 6 : **une seule
 base de code** servie en web (image Nginx, `--build-arg APP=cardholder-app`) et packagée en Android (L22,
-`projects/cardholder-app/capacitor.config.ts`). Seul `core/runtime.ts` dépend de la plateforme :
+`capacitor.config.ts` à la racine, projet natif `projects/cardholder-app/android`). Seuls `core/runtime.ts` et
+`core/native-shell.ts` dépendent de la plateforme :
 - API : même origine sur le web ; URL de la gateway sur Android (`NATIVE_GATEWAY_URL`, émulateur : `10.0.2.2`).
 - Refresh token : stockage sécurisé du téléphone (`capacitor-secure-storage-plugin` : Android Keystore, iOS
   Keychain) sur Android ; **mémoire** sur le web (l'implémentation web du plugin écrit dans `localStorage` : jamais
   pour un jeton). L'access token reste en mémoire partout (`AuthSession` de la lib).
 - Réseau : plugin `@capacitor/network` (bannière « hors ligne ») ; aucune opération mise en file pour plus tard.
+- Android : barre d'état aux couleurs de l'app (`@capacitor/status-bar`), écran de démarrage masqué une fois
+  Angular affiché (`@capacitor/splash-screen`).
+
+### APK de démo (Android)
+```bash
+npm run android:apk   # = scripts/build-android.sh : ng build → npx cap sync android → gradlew assembleDebug
+                      # → dist/cartati-porteur-debug.apk (signé avec la clé de debug)
+adb install -r dist/cartati-porteur-debug.apk   # émulateur Android démarré, stack Compose lancée sur l'hôte
+```
+Prérequis : JDK 17+ (21 testé, d'où Gradle 8.7 dans le wrapper : 8.2 ne tourne pas sur Java 21), SDK Android
+(plateforme 34, build-tools 34.0.0) dans `ANDROID_HOME`, défaut `%LOCALAPPDATA%\Android\Sdk`. La CI produit le
+même APK en artefact sur chaque push. Réseau de démo : la WebView sert l'app sur `http://localhost` (origine
+acceptée par le CORS de la gateway, pas de contenu mixte) et appelle la gateway sur `http://10.0.2.2:8080` (l'hôte
+vu de l'émulateur) ; le trafic en clair n'est permis que vers ces deux hôtes (`res/xml/network_security_config.xml`).
+Sauvegarde Android désactivée (`allowBackup=false`, règles d'extraction vides). Sur un vrai téléphone : remplacer
+`NATIVE_GATEWAY_URL` (`core/runtime.ts`) par l'adresse de la machine sur le réseau local, ou une gateway en HTTPS.
 
 Écrans (rôle CLIENT, `roleGuard` de la lib ; l'émetteur vérifie de toute façon que la carte ou le compte
 appartient au porteur du JWT) :

@@ -12,7 +12,8 @@
     "test": "jest",
     "test:ci": "jest --ci --coverage",
     "lint": "ng lint",
-    "e2e": "playwright test --config e2e/playwright.config.ts"
+    "e2e": "playwright test --config e2e/playwright.config.ts",
+    "android:apk": "bash scripts/build-android.sh"
   },
   "dependencies": {
     "@angular/animations": "^18.2.0",
@@ -28,6 +29,8 @@
     "@capacitor/android": "^6.2.4",
     "@capacitor/core": "^6.2.4",
     "@capacitor/network": "^6.0.4",
+    "@capacitor/splash-screen": "^6.0.4",
+    "@capacitor/status-bar": "^6.0.3",
     "@ionic/angular": "^8.8.21",
     "@zxing/browser": "^0.1.5",
     "@zxing/library": "^0.21.3",
