@@ -23,10 +23,15 @@ export interface IssuedCard {
 export interface ShopWorld {
   readonly merchantKey: string;
   readonly merchantId: string;
+  /** Connexion du commerçant (terminal et espace commerçant) */
+  readonly merchantPhone: string;
+  readonly merchantPassword: string;
   readonly accountId: string;
   readonly cards: Readonly<Record<string, IssuedCard>>;
   available(): Promise<number>;
   otpOf(transactionId: string): Promise<string>;
+  /** QR du portefeuille (app porteur) : carte ajoutée au portefeuille puis cryptogramme pour ce montant */
+  walletQr(cardName: string, amount: number): Promise<string>;
   dispose(): Promise<void>;
 }
 
@@ -70,7 +75,7 @@ async function createUser(api: APIRequestContext, adminToken: string, role: 'MER
   const firstToken = await login(api, phone, created.temporaryPassword);
   const change = await call(api, 'POST', '/api/auth/change-password', firstToken, { currentPassword: created.temporaryPassword, newPassword: password });
   expect(change.status, 'changement du mot de passe provisoire').toBeLessThan(300);
-  return { id: created.user.id as string, phone, token: await login(api, phone, password) };
+  return { id: created.user.id as string, phone, password, token: await login(api, phone, password) };
 }
 
 export async function prepareShopWorld(cardNames: readonly string[]): Promise<ShopWorld> {
@@ -112,6 +117,8 @@ export async function prepareShopWorld(cardNames: readonly string[]): Promise<Sh
   return {
     merchantKey: me.publishableKey,
     merchantId: merchant.merchantId,
+    merchantPhone: merchantUser.phone,
+    merchantPassword: merchantUser.password,
     accountId,
     cards,
     async available() {
@@ -130,6 +137,18 @@ export async function prepareShopWorld(cardNames: readonly string[]): Promise<Sh
         await new Promise((resolve) => setTimeout(resolve, 250));
       }
       throw new Error(`aucun SMS d'OTP pour ${transactionId}`);
+    },
+    async walletQr(cardName: string, amount: number) {
+      const card = cards[cardName];
+      const added = await call(api, 'POST', `/api/issuer/cards/${card.id}/wallet`, client.token, { deviceId: 'playwright-phone' });
+      expect(added.status, `ajout au portefeuille : ${JSON.stringify(added.body)}`).toBeLessThan(300);
+      const cryptogram = await expectStatus(
+        call(api, 'POST', `/api/token/tokens/${added.body.token}/cryptograms`, client.token, { amount, currency: 'MAD' }),
+        201,
+        'cryptogramme du QR',
+      );
+      // Ce que l'app porteur met dans le QR : la réponse du token-service telle quelle
+      return JSON.stringify(cryptogram);
     },
     async dispose() {
       await api.dispose();

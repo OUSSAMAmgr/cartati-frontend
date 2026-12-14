@@ -1,0 +1,176 @@
+<section class="ct-page terminal">
+  @let view = flow.view();
+  @if (view.kind === 'loading') {
+    <div class="center"><mat-spinner diameter="40" /></div>
+  } @else if (view.kind === 'blocked') {
+    <p class="error" role="alert" data-testid="terminal-blocked">{{ view.message }}</p>
+  } @else {
+      <header class="head">
+        <h1>Terminal · {{ flow.merchant()?.name }}</h1>
+        <span class="tx" data-testid="terminal-transaction-id">{{ flow.transactionId() }}</span>
+      </header>
+
+        @if (view.kind === 'entry' || view.kind === 'submitting') {
+          <div class="layout">
+            <mat-card class="pad">
+              <output class="display ct-amount" data-testid="terminal-amount" aria-live="polite">{{ amount() | money }}</output>
+              <div class="keys" role="group" aria-label="Pavé numérique">
+                @for (key of keys; track key) {
+                  <button
+                    mat-stroked-button
+                    type="button"
+                    class="key"
+                    [attr.data-testid]="'key-' + key"
+                    [attr.aria-label]="key === 'back' ? 'Effacer le dernier chiffre' : null"
+                    [disabled]="view.kind !== 'entry'"
+                    (click)="press(key)"
+                  >
+                    {{ keyLabel(key) }}
+                  </button>
+                }
+                <button mat-button type="button" class="key wide" data-testid="key-clear" [disabled]="view.kind !== 'entry'" (click)="press('clear')">
+                  Corriger
+                </button>
+              </div>
+            </mat-card>
+
+            <mat-card class="tender">
+              @if (flow.error()) {
+                <p class="error" role="alert" data-testid="terminal-error">{{ flow.error() }}</p>
+              }
+              <mat-tab-group mat-stretch-tabs="false" animationDuration="0ms">
+                <mat-tab label="Carte">
+                  <form [formGroup]="cardForm" (ngSubmit)="payByCard()" class="card-form" data-testid="terminal-card-form">
+                    <mat-form-field appearance="outline">
+                      <mat-label>Numéro de carte</mat-label>
+                      <input matInput formControlName="pan" inputmode="numeric" autocomplete="off" data-testid="terminal-pan" />
+                      @if (cardForm.controls.pan.touched && cardForm.controls.pan.invalid) {
+                        <mat-error>Numéro de carte invalide</mat-error>
+                      }
+                    </mat-form-field>
+                    <div class="row">
+                      <mat-form-field appearance="outline">
+                        <mat-label>Expiration (MM/AA)</mat-label>
+                        <input matInput formControlName="expiry" autocomplete="off" data-testid="terminal-expiry" />
+                        @if (cardForm.controls.expiry.touched && cardForm.controls.expiry.invalid) {
+                          <mat-error>Date invalide ou passée</mat-error>
+                        }
+                      </mat-form-field>
+                      <mat-form-field appearance="outline">
+                        <mat-label>CVV</mat-label>
+                        <input matInput type="password" formControlName="cvv" inputmode="numeric" autocomplete="off" data-testid="terminal-cvv" />
+                        @if (cardForm.controls.cvv.touched && cardForm.controls.cvv.invalid) {
+                          <mat-error>3 chiffres</mat-error>
+                        }
+                      </mat-form-field>
+                    </div>
+                    <button mat-flat-button color="primary" type="submit" [disabled]="view.kind !== 'entry' || amount() === 0" data-testid="terminal-pay-card">
+                      @if (view.kind === 'submitting') {
+                        Envoi…
+                      } @else {
+                        Encaisser {{ amount() | money }}
+                      }
+                    </button>
+                  </form>
+                </mat-tab>
+
+                <mat-tab label="Mobile">
+                  <div class="mobile">
+                    @if (cameraOn()) {
+                      @defer {
+                        <ct-qr-scanner (scanned)="readQr($event)" />
+                      } @loading {
+                        <mat-spinner diameter="32" />
+                      }
+                      <button mat-button type="button" (click)="cameraOn.set(false)">Arrêter la caméra</button>
+                    } @else {
+                      <button mat-stroked-button type="button" data-testid="camera-on" (click)="cameraOn.set(true)">Scanner le QR code</button>
+                    }
+
+                    <mat-form-field appearance="outline" class="paste">
+                      <mat-label>Ou coller le contenu du QR code</mat-label>
+                      <textarea matInput rows="3" [formControl]="payload" data-testid="qr-payload"></textarea>
+                    </mat-form-field>
+                    <button mat-stroked-button type="button" data-testid="qr-read" (click)="readQr(payload.value)">Lire le QR</button>
+
+                    @if (qrError()) {
+                      <p class="error" role="alert" data-testid="qr-error">{{ qrError() }}</p>
+                    }
+                    @if (qr(); as payload) {
+                      <dl class="qr" data-testid="qr-summary">
+                        <dt>Portefeuille</dt>
+                        <dd>token ···· {{ tokenEnd(payload) }} · ATC {{ payload.wallet.atc }}</dd>
+                        @if (payload.amount !== null) {
+                          <dt>Montant du QR</dt>
+                          <dd class="ct-amount">{{ payload.amount | money }}</dd>
+                        }
+                        @if (payload.expiresAt) {
+                          <dt>Valable jusqu'à</dt>
+                          <dd>{{ payload.expiresAt | date: 'HH:mm:ss' }}</dd>
+                        }
+                      </dl>
+                    }
+                    <button mat-flat-button color="primary" type="button" [disabled]="view.kind !== 'entry' || amount() === 0 || !qr()" data-testid="terminal-pay-wallet" (click)="payByWallet()">
+                      Encaisser {{ amount() | money }}
+                    </button>
+                  </div>
+                </mat-tab>
+              </mat-tab-group>
+            </mat-card>
+          </div>
+        }
+
+        @if (view.kind === 'pending') {
+          <mat-card class="status" data-testid="terminal-pending">
+            <mat-spinner diameter="40" />
+            <h2>Paiement en attente</h2>
+            <p>{{ pendingMessage(view.payment) }}</p>
+            <p class="hint">Ne relancez pas la vente : le client n'est pas débité deux fois, la réponse arrive ici.</p>
+            @if (view.exhausted) {
+              <p>Toujours sans réponse. Le statut final sera visible dans l'espace commerçant.</p>
+              <button mat-stroked-button type="button" (click)="flow.checkAgain()">Vérifier à nouveau</button>
+              <button mat-button type="button" (click)="newSale()">Nouvelle vente</button>
+            }
+          </mat-card>
+        }
+
+        @if (view.kind === 'result') {
+          <mat-card class="ticket" [class.ok]="approved(view.payment)" data-testid="terminal-receipt">
+            <h2 data-testid="receipt-outcome">
+              @if (approved(view.payment)) {
+                Paiement accepté
+              } @else if (view.payment.status === 'REFUSEE') {
+                Paiement refusé
+              } @else {
+                {{ statusLabels[view.payment.status] }}
+              }
+            </h2>
+            @if (view.payment.status === 'REFUSEE') {
+              <p class="error" data-testid="receipt-refusal">{{ refusalMessage(view.payment) }}</p>
+            }
+            <dl>
+              <dt>Commerçant</dt>
+              <dd>{{ flow.merchant()?.name }} ({{ view.payment.merchantId }})</dd>
+              <dt>Montant</dt>
+              <dd class="ct-amount" data-testid="receipt-amount">{{ view.payment.amount | money }}</dd>
+              <dt>Carte</dt>
+              <dd data-testid="receipt-pan">{{ view.payment.maskedPan ?? '—' }}</dd>
+              <dt>Canal</dt>
+              <dd data-testid="receipt-channel">{{ view.payment.channel === 'WALLET' ? 'Mobile (QR)' : 'Carte' }}</dd>
+              @if (view.payment.authorizationCode) {
+                <dt>Autorisation</dt>
+                <dd data-testid="receipt-auth-code">{{ view.payment.authorizationCode }}</dd>
+              }
+              <dt>Date</dt>
+              <dd>{{ view.payment.updatedAt | date: 'dd/MM/yyyy HH:mm:ss' }}</dd>
+              <dt>Transaction</dt>
+              <dd class="tx">{{ view.payment.transactionId }}</dd>
+            </dl>
+            <div class="actions">
+              <button mat-flat-button color="primary" type="button" data-testid="new-sale" (click)="newSale()">Nouvelle vente</button>
+              <button mat-button type="button" (click)="print()">Imprimer le ticket</button>
+            </div>
+          </mat-card>
+        }
+  }
+</section>
