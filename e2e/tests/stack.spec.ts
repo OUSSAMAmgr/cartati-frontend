@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 // Préalable de tous les parcours : la stack commune répond (Nginx → gateway → user-service).
-const gateway = process.env['GATEWAY_URL'] ?? 'http://localhost:8080';
+const gateway = process.env['GATEWAY_URL'] ?? 'http://127.0.0.1:8080';
 
 test('la gateway publie les clés de signature des JWT', async ({ request }) => {
   const response = await request.get(`${gateway}/.well-known/jwks.json`);
