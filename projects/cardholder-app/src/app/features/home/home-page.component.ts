@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AuthSession, MoneyPipe, toApiError } from '@cartati/shared';
-import { CardsService } from '@cartati/shared/api/issuer';
+import { CardResponse, CardsService } from '@cartati/shared/api/issuer';
 import {
   IonBadge,
   IonButton,
@@ -27,11 +27,13 @@ import {
   ViewWillEnter,
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
-import { cardOutline, logOutOutline } from 'ionicons/icons';
+import { addCircleOutline, cardOutline, logOutOutline } from 'ionicons/icons';
+import { formatRemaining, injectNow, remainingMs } from '../../core/countdown';
 import { finalize, switchMap } from 'rxjs';
 import { CardholderContext } from '../../core/cardholder-context';
 import { LoginIdentity } from '../../core/login-identity';
 import { BLOCK_REASON_LABELS, CARD_STATUS_LABELS, CARD_TYPE_LABELS, cardStatusColor } from '../cards/card-rules';
+import { isVirtualUsable } from '../cards/virtual-card-rules';
 import { AccountOverview, loadOverview } from './overview';
 
 const ACCOUNT_TYPE_LABELS: Readonly<Record<string, string>> = { CURRENT: 'Compte courant', PREPAID: 'Compte prépayé' };
@@ -91,11 +93,20 @@ const ACCOUNT_TYPE_LABELS: Readonly<Record<string, string>> = { CURRENT: 'Compte
                 <ion-label>
                   <h2 class="ct-pan">{{ card.maskedPan }}</h2>
                   <p>{{ typeLabel(card.type) }}@if (card.blockReason) { · {{ reasonLabel(card.blockReason) }} }</p>
+                  @if (isUsableVirtual(card)) {
+                    <p data-testid="virtual-remaining">Valable encore {{ remaining(card) }}</p>
+                  }
                 </ion-label>
                 <ion-badge slot="end" [color]="statusColor(card)" data-testid="card-status">{{ statusLabel(card.status) }}</ion-badge>
               </ion-item>
             } @empty {
               <ion-item><ion-label color="medium">Aucune carte sur ce compte</ion-label></ion-item>
+            }
+            @if (entry.account.type === 'CURRENT') {
+              <ion-item button routerLink="/tabs/home/virtual-cards/new" data-testid="new-virtual-card">
+                <ion-icon slot="start" name="add-circle-outline" color="primary" aria-hidden="true" />
+                <ion-label color="primary">Créer une carte virtuelle</ion-label>
+              </ion-item>
             }
           </ion-list>
         </ion-card>
@@ -117,9 +128,19 @@ export class HomePageComponent implements ViewWillEnter {
   protected readonly error = signal<string | null>(null);
 
   protected readonly statusColor = cardStatusColor;
+  /** Validité restante des virtuelles, à la minute près sur cet écran */
+  private readonly now = injectNow(30_000);
 
   constructor() {
-    addIcons({ cardOutline, logOutOutline });
+    addIcons({ cardOutline, logOutOutline, addCircleOutline });
+  }
+
+  protected isUsableVirtual(card: CardResponse): boolean {
+    return isVirtualUsable(card, this.now());
+  }
+
+  protected remaining(card: CardResponse): string {
+    return formatRemaining(remainingMs(card.validUntil, this.now()));
   }
 
   ionViewWillEnter(): void {
