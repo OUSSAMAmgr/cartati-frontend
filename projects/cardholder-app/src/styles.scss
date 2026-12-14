@@ -1,0 +1,14 @@
+// Styles globaux de l'app porteur (les feuilles Ionic sont déclarées dans angular.json).
+.ct-amount {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ct-error {
+  color: var(--ion-color-danger);
+}
+
+.ct-pan {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  letter-spacing: 0.08em;
+}

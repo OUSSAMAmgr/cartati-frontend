@@ -84,10 +84,24 @@ npx ng serve acquirer-web    # http://localhost:4200, /api relayé vers http://l
   échec (un nouvel essai ne crédite qu'une fois). Relevé du jour (`/merchant/statement`) : totaux par statut,
   remboursé, net, et export CSV produit par l'acquéreur (`Accept: text/csv`).
 
+## Application `cardholder-app` (équipe C)
+```bash
+npx ng serve cardholder-app  # http://localhost:8100, /api relayé vers http://localhost:8080 (proxy.conf.json)
+```
+Ionic 8 (composants standalone de `@ionic/angular/standalone`, style `md` partout) + Capacitor 6 : **une seule
+base de code** servie en web (image Nginx, `--build-arg APP=cardholder-app`) et packagée en Android (L22,
+`projects/cardholder-app/capacitor.config.ts`). Seul `core/runtime.ts` dépend de la plateforme :
+- API : même origine sur le web ; URL de la gateway sur Android (`NATIVE_GATEWAY_URL`, émulateur : `10.0.2.2`).
+- Refresh token : stockage sécurisé du téléphone (`capacitor-secure-storage-plugin` : Android Keystore, iOS
+  Keychain) sur Android ; **mémoire** sur le web (l'implémentation web du plugin écrit dans `localStorage` : jamais
+  pour un jeton). L'access token reste en mémoire partout (`AuthSession` de la lib).
+- Réseau : plugin `@capacitor/network` (bannière « hors ligne ») ; aucune opération mise en file pour plus tard.
+
 ## Tests Playwright (`e2e/`)
 ```bash
 E2E_ADMIN_PASSWORD=<mot de passe admin de la stack> npm run e2e   # lance ng serve acquirer-web si besoin
 E2E_BASE_URL=http://localhost:4200 E2E_ADMIN_PASSWORD=... npm run e2e   # contre l'image Nginx déjà lancée
+E2E_ADMIN_PASSWORD=... npm run e2e -- --project cardholder              # app porteur seule (Pixel 7, port 8100)
 ```
 Les données (commerçant, porteur, compte, cartes) sont créées par l'API de la stack (`e2e/support/stack-api.ts`).
 `acquirer-shop.spec.ts` : paiement accepté après OTP avec double clic (une requête, un débit), refus carte
