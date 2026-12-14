@@ -1,9 +1,11 @@
-import { ApplicationConfig, provideZoneChangeDetection } from '@angular/core';
+import { ApplicationConfig, inject, provideZoneChangeDetection } from '@angular/core';
 import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { provideCartati } from '@cartati/shared';
+import { AcquirerConfiguration } from '@cartati/shared/api/acquirer';
 import { routes } from './app.routes';
-import { provideShopConfig } from './core/shop-config';
+import { ShopConfigService, provideShopConfig } from './core/shop-config';
+import { CheckoutSessionStore } from './features/checkout/checkout-session.store';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -12,5 +14,21 @@ export const appConfig: ApplicationConfig = {
     provideAnimationsAsync(),
     provideCartati(),
     provideShopConfig(),
+    // Boutique : la clé publiable ouvre la session, le jeton de session (en mémoire et dans l'onglet) la paie.
+    // Remplace la configuration de provideCartati (déclarée après elle).
+    {
+      provide: AcquirerConfiguration,
+      useFactory: () => {
+        const shop = inject(ShopConfigService);
+        const checkout = inject(CheckoutSessionStore);
+        return new AcquirerConfiguration({
+          basePath: '',
+          credentials: {
+            merchantKey: () => shop.merchantKey() || undefined,
+            checkoutToken: () => checkout.token(),
+          },
+        });
+      },
+    },
   ],
 };

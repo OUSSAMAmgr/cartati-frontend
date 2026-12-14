@@ -16,5 +16,10 @@ export const routes: Routes = [
     title: 'Panier · CARTATI',
     loadComponent: () => import('./features/shop/cart-page.component').then((m) => m.CartPageComponent),
   },
+  {
+    path: 'shop/checkout',
+    title: 'Paiement · CARTATI',
+    loadComponent: () => import('./features/checkout/checkout-page.component').then((m) => m.CheckoutPageComponent),
+  },
   { path: '**', redirectTo: 'shop' },
 ];
