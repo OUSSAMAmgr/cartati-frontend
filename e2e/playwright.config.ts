@@ -37,6 +37,10 @@ export default defineConfig({
   outputDir: '../test-results',
   use: {
     trace: 'retain-on-failure',
+    // localhost résolu en IPv4 : sur Docker Desktop (Windows), le relais IPv6 des ports publiés (::1) coupe des
+    // connexions sous charge (ERR_CONNECTION_RESET sur des chunks). L'origine reste http://localhost:<port>,
+    // celle qu'autorise le CORS de la gateway.
+    launchOptions: { args: ['--host-resolver-rules=MAP localhost 127.0.0.1'] },
   },
   projects: [
     {
@@ -55,6 +59,12 @@ export default defineConfig({
       name: 'console',
       testMatch: /switch-console.*\.spec\.ts$/,
       use: { ...devices['Desktop Chrome'], baseURL: externalConsole ?? 'http://localhost:4300' },
+    },
+    {
+      // Parcours complet A → C → A → B, sans puis avec panne (ouvre les trois fronts dans des contextes séparés)
+      name: 'journey',
+      testMatch: /journey\.spec\.ts$/,
+      use: { ...devices['Desktop Chrome'], baseURL: externalFront ?? 'http://localhost:4200' },
     },
   ],
   webServer: [
