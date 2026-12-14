@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { DatePipe } from '@angular/common';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { MoneyPipe, centsToDecimalString } from '@cartati/shared';
 import { BlockCardRequestReasonEnum, CardResponse } from '@cartati/shared/api/issuer';
@@ -23,30 +24,37 @@ import {
   IonListHeader,
   IonLabel,
   IonNote,
+  IonSelect,
+  IonSelectOption,
   IonSpinner,
   IonText,
   IonTitle,
   IonToolbar,
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
-import { eyeOffOutline, eyeOutline, lockClosedOutline, lockOpenOutline, warningOutline } from 'ionicons/icons';
+import { closeCircleOutline, eyeOffOutline, eyeOutline, lockClosedOutline, lockOpenOutline, walletOutline, warningOutline } from 'ionicons/icons';
+import { formatRemaining, injectNow, remainingMs } from '../../core/countdown';
 import { NetworkStatus } from '../../core/network-status';
 import { CardDetailStore, REVEAL_DISPLAY_MS } from './card-detail.store';
 import { BLOCK_REASON_LABELS, CARD_STATUS_LABELS, CARD_TYPE_LABELS, cardStatusColor } from './card-rules';
 import { formatExpiry, groupPan } from './pan-format';
+import { KYC_LABELS, kycRoom } from './prepaid-rules';
+import { VIRTUAL_USAGE_LABELS, isVirtualExpired } from './virtual-card-rules';
 
 /**
  * Détail d'une carte : PAN masqué, statut, blocage temporaire et déblocage, opposition (perte, vol),
- * plafonds jour/mois, PAN complet après ré-authentification. Hors ligne : aucune action n'est envoyée.
+ * plafonds jour/mois, PAN complet après ré-authentification. Virtuelle : usage, montant maximum, compte à
+ * rebours de validité, révocation. Prépayée : solde, niveau KYC et plafond, recharge depuis un compte courant,
+ * clôture avec remboursement du solde. Hors ligne : aucune action n'est envoyée.
  */
 @Component({
   selector: 'ct-card-detail-page',
   standalone: true,
   providers: [CardDetailStore],
   imports: [
-    ReactiveFormsModule, MoneyPipe, IonHeader, IonToolbar, IonButtons, IonBackButton, IonTitle, IonContent, IonCard,
+    ReactiveFormsModule, MoneyPipe, DatePipe, IonHeader, IonToolbar, IonButtons, IonBackButton, IonTitle, IonContent, IonCard,
     IonCardContent, IonBadge, IonList, IonListHeader, IonItem, IonLabel, IonInput, IonButton, IonIcon, IonNote, IonText,
-    IonSpinner, IonActionSheet, IonAlert,
+    IonSpinner, IonActionSheet, IonAlert, IonSelect, IonSelectOption,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -73,7 +81,11 @@ import { formatExpiry, groupPan } from './pan-format';
               <p class="ct-pan number" data-testid="masked-pan">{{ card.maskedPan }}</p>
             }
             <div class="bottom">
-              <span>Expire fin {{ expiry(card) }}</span>
+              @if (card.type === 'VIRTUAL' && card.validUntil) {
+                <span>Valable jusqu'à {{ card.validUntil | date: 'dd/MM HH:mm' }}</span>
+              } @else {
+                <span>Expire fin {{ expiry(card) }}</span>
+              }
               @if (card.blockReason) {
                 <span data-testid="block-reason">{{ reasonLabel(card) }}</span>
               }
@@ -86,6 +98,72 @@ import { formatExpiry, groupPan } from './pan-format';
         }
         @if (store.notice()) {
           <ion-text color="success"><p role="status" data-testid="card-notice">{{ store.notice() }}</p></ion-text>
+        }
+
+        @if (card.type === 'VIRTUAL') {
+          <ion-list lines="full" data-testid="virtual-info">
+            <ion-list-header><ion-label>Carte virtuelle</ion-label></ion-list-header>
+            <ion-item>
+              <ion-label>Usage</ion-label>
+              <ion-note slot="end" data-testid="virtual-usage">{{ usageLabel(card) }}</ion-note>
+            </ion-item>
+            <ion-item>
+              <ion-label>Montant maximum</ion-label>
+              <ion-note slot="end" class="ct-amount" data-testid="virtual-max">{{ card.maxAmount | money }}</ion-note>
+            </ion-item>
+            <ion-item>
+              <ion-label>Commerçant</ion-label>
+              <ion-note slot="end">{{ card.allowedMerchantId ?? 'Tous' }}</ion-note>
+            </ion-item>
+            @if (card.status === 'ACTIVE' || card.status === 'BLOCKED') {
+              <ion-item>
+                <ion-label>Valable encore</ion-label>
+                <ion-note slot="end" class="ct-amount" [color]="validityLeft() < 600_000 ? 'danger' : 'medium'" data-testid="virtual-countdown">
+                  {{ validityLabel() }}
+                </ion-note>
+              </ion-item>
+            }
+          </ion-list>
+        }
+
+        @if (card.type === 'PREPAID' && store.account(); as account) {
+          <ion-list lines="full" data-testid="prepaid-info">
+            <ion-list-header><ion-label>Carte prépayée</ion-label></ion-list-header>
+            <ion-item>
+              <ion-label>Solde disponible</ion-label>
+              <ion-note slot="end" class="ct-amount" data-testid="prepaid-available">{{ account.available | money: account.currency }}</ion-note>
+            </ion-item>
+            @if (account.held) {
+              <ion-item>
+                <ion-label>Provisions en cours</ion-label>
+                <ion-note slot="end" class="ct-amount">{{ account.held | money: account.currency }}</ion-note>
+              </ion-item>
+            }
+            <ion-item>
+              <ion-label>Niveau KYC {{ kycLabel(account.kycLevel) }}</ion-label>
+              <ion-note slot="end" class="ct-amount" data-testid="prepaid-ceiling">plafond {{ account.maxBalance | money: account.currency }}</ion-note>
+            </ion-item>
+          </ion-list>
+          @if (store.actions().canTopUp) {
+            <form [formGroup]="topup" (ngSubmit)="topUp()" data-testid="topup-form">
+              <ion-list lines="full">
+                <ion-item>
+                  <ion-input label="Montant à recharger (MAD)" labelPlacement="stacked" inputmode="decimal" formControlName="amount" data-testid="topup-amount" />
+                </ion-item>
+                <ion-item>
+                  <ion-select label="Depuis le compte" labelPlacement="stacked" interface="popover" [formControl]="sourceAccount" data-testid="topup-source">
+                    @for (current of store.currentAccounts(); track current.id) {
+                      <ion-select-option [value]="current.id">Compte courant · {{ current.available | money: current.currency }}</ion-select-option>
+                    }
+                  </ion-select>
+                </ion-item>
+              </ion-list>
+              <ion-note class="hint" data-testid="topup-room">Rechargeable encore : {{ room(account) | money: account.currency }}</ion-note>
+              <ion-button expand="block" type="submit" [disabled]="store.busy() || !online()" data-testid="topup-submit">
+                <ion-icon slot="start" name="wallet-outline" />Recharger
+              </ion-button>
+            </form>
+          }
         }
 
         <ion-list lines="none">
@@ -107,7 +185,7 @@ import { formatExpiry, groupPan } from './pan-format';
         </ion-list>
 
         <ion-list lines="none">
-          <ion-list-header><ion-label>Opposition</ion-label></ion-list-header>
+          <ion-list-header><ion-label>{{ card.type === 'VIRTUAL' ? 'Blocage' : 'Opposition' }}</ion-label></ion-list-header>
           <ion-item>
             <div class="actions">
               @if (store.actions().canBlock) {
@@ -127,6 +205,13 @@ import { formatExpiry, groupPan } from './pan-format';
               }
             </div>
           </ion-item>
+          @if (store.actions().canClose) {
+            <ion-item>
+              <ion-button color="danger" fill="outline" [disabled]="store.busy() || !online()" (click)="closeOpen.set(true)" data-testid="close-card">
+                <ion-icon slot="start" name="close-circle-outline" />{{ card.type === 'VIRTUAL' ? 'Révoquer la carte' : 'Clôturer la carte' }}
+              </ion-button>
+            </ion-item>
+          }
           @if (card.status === 'BLOCKED' && !store.actions().canUnblock) {
             <ion-item><ion-note>Opposition définitive : contactez votre banque pour une nouvelle carte.</ion-note></ion-item>
           }
@@ -166,6 +251,13 @@ import { formatExpiry, groupPan } from './pan-format';
         (didDismiss)="opposeOpen.set(false)"
       />
       <ion-alert
+        [isOpen]="closeOpen()"
+        [header]="closeHeader()"
+        [message]="closeMessage()"
+        [buttons]="closeButtons"
+        (didDismiss)="closeOpen.set(false)"
+      />
+      <ion-alert
         [isOpen]="revealOpen()"
         header="Confirmez votre identité"
         message="Saisissez votre mot de passe pour afficher le numéro complet."
@@ -195,6 +287,27 @@ export class CardDetailPageComponent {
   protected readonly blockOpen = signal(false);
   protected readonly opposeOpen = signal(false);
   protected readonly revealOpen = signal(false);
+  protected readonly closeOpen = signal(false);
+
+  /** Horloge du compte à rebours de validité (carte virtuelle) */
+  private readonly now = injectNow();
+  protected readonly validityLeft = computed(() => remainingMs(this.store.card()?.validUntil, this.now()));
+  protected readonly validityLabel = computed(() => formatRemaining(this.validityLeft()));
+
+  protected readonly topup = new FormGroup({ amount: new FormControl('', { nonNullable: true }) });
+  /** Compte courant : source d'une recharge, destination du solde à la clôture d'une prépayée */
+  protected readonly sourceAccount = new FormControl('', { nonNullable: true });
+
+  protected readonly closeHeader = computed(() => (this.store.card()?.type === 'VIRTUAL' ? 'Révoquer la carte virtuelle ?' : 'Clôturer la carte prépayée ?'));
+  protected readonly closeMessage = computed(() =>
+    this.store.card()?.type === 'VIRTUAL'
+      ? 'Elle ne pourra plus payer. Les paiements déjà autorisés restent dus.'
+      : 'Définitif. Le solde restant est viré sur votre compte courant.',
+  );
+  protected readonly closeButtons: AlertButton[] = [
+    { text: 'Annuler', role: 'cancel' },
+    { text: 'Confirmer', role: 'destructive', handler: () => this.store.close(this.refundAccountId()) },
+  ];
 
   protected readonly limits = new FormGroup({
     daily: new FormControl('', { nonNullable: true }),
@@ -229,7 +342,7 @@ export class CardDetailPageComponent {
   ];
 
   constructor() {
-    addIcons({ eyeOutline, eyeOffOutline, lockClosedOutline, lockOpenOutline, warningOutline });
+    addIcons({ eyeOutline, eyeOffOutline, lockClosedOutline, lockOpenOutline, warningOutline, walletOutline, closeCircleOutline });
     effect(() => {
       const id = this.cardId();
       untracked(() => this.store.load(id));
@@ -241,6 +354,35 @@ export class CardDetailPageComponent {
         untracked(() => this.fillLimits(card));
       }
     });
+    // Compte courant proposé par défaut : le premier (le plus ancien)
+    effect(() => {
+      const first = this.store.currentAccounts()[0]?.id;
+      if (first && !untracked(() => this.sourceAccount.value)) {
+        untracked(() => this.sourceAccount.setValue(first));
+      }
+    });
+  }
+
+  protected topUp(): void {
+    if (this.store.topUp(this.topup.getRawValue().amount, this.sourceAccount.value)) {
+      this.topup.reset();
+    }
+  }
+
+  protected usageLabel(card: CardResponse): string {
+    return card.virtualUsage ? VIRTUAL_USAGE_LABELS[card.virtualUsage] : '';
+  }
+
+  protected kycLabel(level: keyof typeof KYC_LABELS | undefined): string {
+    return level ? KYC_LABELS[level] : '';
+  }
+
+  protected room(account: Parameters<typeof kycRoom>[0]): number {
+    return kycRoom(account) ?? 0;
+  }
+
+  private refundAccountId(): string | undefined {
+    return this.store.card()?.type === 'PREPAID' && this.sourceAccount.value ? this.sourceAccount.value : undefined;
   }
 
   protected saveLimits(): void {
@@ -253,11 +395,14 @@ export class CardDetailPageComponent {
   }
 
   protected statusLabel(card: CardResponse): string {
+    if (card.status === 'ACTIVE' && isVirtualExpired(card, this.now())) {
+      return 'Expirée';
+    }
     return card.status ? CARD_STATUS_LABELS[card.status] : '';
   }
 
   protected statusColor(card: CardResponse): string {
-    return cardStatusColor(card);
+    return card.status === 'ACTIVE' && isVirtualExpired(card, this.now()) ? 'medium' : cardStatusColor(card);
   }
 
   protected reasonLabel(card: CardResponse): string {
