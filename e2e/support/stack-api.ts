@@ -26,6 +26,9 @@ export interface ShopWorld {
   /** Connexion du commerçant (terminal et espace commerçant) */
   readonly merchantPhone: string;
   readonly merchantPassword: string;
+  /** Connexion du porteur (app porteur) */
+  readonly clientPhone: string;
+  readonly clientPassword: string;
   readonly accountId: string;
   readonly cards: Readonly<Record<string, IssuedCard>>;
   available(): Promise<number>;
@@ -33,7 +36,9 @@ export interface ShopWorld {
   /** QR du portefeuille (app porteur) : carte ajoutée au portefeuille puis cryptogramme pour ce montant */
   walletQr(cardName: string, amount: number): Promise<string>;
   /** Paiement au terminal (POS) par l'API, avec le jeton du commerçant ; renvoie le paiement */
-  posPayment(cardName: string, amount: number): Promise<{ transactionId: string; status: string }>;
+  posPayment(cardName: string, amount: number): Promise<{ transactionId: string; status: string; refusalCode?: string }>;
+  /** Paiement e-commerce par la session de la boutique : l'émetteur envoie un OTP au porteur (EN_ATTENTE) */
+  ecommercePayment(cardName: string, amount: number): Promise<{ transactionId: string; status: string; pendingReason?: string }>;
   dispose(): Promise<void>;
 }
 
@@ -121,6 +126,8 @@ export async function prepareShopWorld(cardNames: readonly string[]): Promise<Sh
     merchantId: merchant.merchantId,
     merchantPhone: merchantUser.phone,
     merchantPassword: merchantUser.password,
+    clientPhone: client.phone,
+    clientPassword: client.password,
     accountId,
     cards,
     async available() {
@@ -178,6 +185,24 @@ export async function prepareShopWorld(cardNames: readonly string[]): Promise<Sh
         payment = await expectStatus(call(api, 'GET', `/api/acquirer/payments/${transactionId}`, merchantUser.token), 200, 'statut du paiement');
       }
       return payment;
+    },
+    async ecommercePayment(cardName: string, amount: number) {
+      const card = cards[cardName];
+      const session = await expectStatus(
+        call(api, 'POST', '/api/acquirer/checkout/sessions', null, { amount, currency: 'MAD', orderReference: `PW-${digits(6)}` }, { 'X-Merchant-Key': me.publishableKey }),
+        201,
+        'session de paiement',
+      );
+      const paid = await call(
+        api,
+        'POST',
+        `/api/acquirer/checkout/sessions/${session.sessionId}/pay`,
+        null,
+        { card: { pan: card.pan, expiryMonth: card.expiryMonth, expiryYear: card.expiryYear, cvv: card.cvv } },
+        { 'X-Checkout-Token': session.checkoutToken, 'Idempotency-Key': session.transactionId },
+      );
+      expect([201, 202], `paiement e-commerce : ${JSON.stringify(paid.body)}`).toContain(paid.status);
+      return paid.body;
     },
     async dispose() {
       await api.dispose();

@@ -97,6 +97,23 @@ base de code** servie en web (image Nginx, `--build-arg APP=cardholder-app`) et 
   pour un jeton). L'access token reste en mémoire partout (`AuthSession` de la lib).
 - Réseau : plugin `@capacitor/network` (bannière « hors ligne ») ; aucune opération mise en file pour plus tard.
 
+Écrans (rôle CLIENT, `roleGuard` de la lib ; l'émetteur vérifie de toute façon que la carte ou le compte
+appartient au porteur du JWT) :
+- `/login`, `/change-password` (mot de passe provisoire), `/forbidden` ; blocage après 5 échecs : message
+  `ACCOUNT_BLOCKED` de user-service.
+- Onglets `/tabs/home` · `/tabs/operations` · `/tabs/inbox` (chaque onglet garde sa pile d'écrans).
+- **Accueil** : comptes (solde disponible, provisions en cours, plafond KYC d'une prépayée) et cartes (PAN
+  masqué, statut), relus à chaque affichage et en tirant vers le bas.
+- **Opérations** : une ligne par `transactionId` (statut, commerçant, montant, code de refus), défilement infini
+  (pages de 20, doublons ignorés si un paiement décale les pages), choix du compte s'il y en a plusieurs.
+- **Carte** (`/tabs/home/cards/:id`) : blocage temporaire et déblocage, opposition perte/vol (définitive :
+  plus de déblocage proposé), plafonds jour/mois saisis en dirhams (centimes sans float ; journalier ≤ mensuel
+  vérifié par l'app, maximums de la banque par l'émetteur : `PLAFONDS_INVALIDES`), PAN complet après
+  ré-authentification (mot de passe → nouvelle session, JWT de moins de 120 s exigé par l'émetteur), affiché
+  30 s puis effacé. Hors ligne : boutons désactivés.
+- **SMS** : boîte simulée de l'émetteur relue toutes les 5 s tant que l'onglet est affiché (`exhaustMap`, sans
+  retry), code OTP mis en avant, grisé après 5 min. L'OTP n'est jamais journalisé ni conservé par l'app.
+
 ## Tests Playwright (`e2e/`)
 ```bash
 E2E_ADMIN_PASSWORD=<mot de passe admin de la stack> npm run e2e   # lance ng serve acquirer-web si besoin
@@ -109,7 +126,12 @@ bloquée, saisie invalide, reprise après rechargement. `acquirer-terminal.spec.
 au terminal (double appui = une requête, un débit), QR du portefeuille collé accepté puis refusé s'il est rejoué. `acquirer-merchant.spec.ts` : filtres (URL), annulation (provision libérée),
 capture puis remboursement partiel plafonné, relevé et CSV. Aucune violation de CSP tolérée. Un seul worker :
 les scénarios partagent la stack. Le front doit être
-servi sur une origine autorisée par la gateway (`CORS_ALLOWED_ORIGINS`, 4200 pour le front A).
+servi sur une origine autorisée par la gateway (`CORS_ALLOWED_ORIGINS`, 4200 pour le front A, 8100 pour l'app porteur).
+`cardholder-app.spec.ts` (projet `cardholder`, Pixel 7) : connexion refusée ; consulter ses cartes, bloquer
+(paiement POS alors refusé `CARTE_BLOQUEE`), débloquer, opposition pour perte ; plafonds (saisie refusée,
+enregistrés, maximum de la banque) et PAN complet après ré-authentification ; SMS d'OTP d'un paiement en ligne
+dans la boîte et paiement « En attente » dans les opérations. Ionic garde les écrans précédents dans le DOM :
+viser l'écran affiché (`.ion-page:not(.ion-page-hidden)`).
 
 ## CI et image
 - `.github/workflows/ci.yml` : lint, Jest (couverture), `scripts/check-no-float.sh` (refuse `parseFloat`,
