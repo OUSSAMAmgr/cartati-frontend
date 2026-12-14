@@ -184,6 +184,24 @@ délai refusé par le formulaire), un paiement est refusé `BANQUE_INDISPONIBLE`
 circuit, le journal retrouve la transaction par son id (PAN masqué, lien Jaeger sur le tag), puis toutes les pannes
 sont levées ; l'administrateur (lecture seule des pannes) produit le fichier de la journée, télécharge le CSV
 (`H;<fileId>;BANK_C;…`, aucun PAN complet) et ouvre la réconciliation de l'émetteur.
+
+**Parcours complet** (`journey.spec.ts`, projet `journey`, critère du lot L23) : les trois fronts dans des contextes
+séparés. Sans panne : achat de 90,00 MAD à la boutique → OTP lu dans la boîte SMS de l'app porteur (Pixel 7) et
+recopié → accepté, débité une fois → opération « Autorisée » dans l'app (PAN masqué) → capture puis remboursement
+de 30,00 MAD dans l'espace commerçant → console (ADMIN) : transaction au journal, fichier de compensation produit
+(lignes `D;CAPTURE` 9000 et `D;REFUND` 3000, aucun PAN complet), réconciliation de l'émetteur terminée sans écart
+sur la transaction. Avec panne : l'enseignant injecte `LOST_RESPONSE` depuis la console → la boutique reste « en
+attente » (jamais « accepté »), le journal montre `EN_ATTENTE` / `ISSUER_TIMEOUT` → panne levée → le reversal
+annule le paiement (« Paiement annulé »), solde intact, journal « Annulée » et « Reversal acquitté ».
+```bash
+E2E_BASE_URL=http://localhost:4200 E2E_CARDHOLDER_URL=http://localhost:8100 E2E_CONSOLE_URL=http://localhost:4300 \
+  E2E_ADMIN_PASSWORD=... npm run e2e -- --project journey
+```
+Les gestes de la console sont dans `e2e/support/console-ui.ts` : un délai dépassé n'étant jamais rejoué par le
+front (budget de 2 s des lectures de la console), la recherche ou la pose de panne est relancée comme le ferait
+l'opérateur ; « Réconcilier » attend la fin de chaque demande (409 `RECONCILIATION_EN_COURS` si l'annonce Kafka
+est en cours de traitement). Le parcours ouvre l'app porteur **après** le chargement de la boutique et ferme chaque
+front dès qu'il ne sert plus (voir la dette du lot L23 dans `PROGRESS.md`).
 Les données (commerçant, porteur, compte, cartes) sont créées par l'API de la stack (`e2e/support/stack-api.ts`).
 `acquirer-shop.spec.ts` : paiement accepté après OTP avec double clic (une requête, un débit), refus carte
 bloquée, saisie invalide, reprise après rechargement. `acquirer-terminal.spec.ts` : connexion exigée, carte

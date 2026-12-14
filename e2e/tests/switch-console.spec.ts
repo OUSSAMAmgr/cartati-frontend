@@ -1,5 +1,6 @@
 import { Page, expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { SHORT, reconcileFile, searchJournal } from '../support/console-ui';
 import { ADMIN_PASSWORD, ADMIN_PHONE, ShopWorld, clearFaults, createStaffUser, prepareShopWorld } from '../support/stack-api';
 
 /**
@@ -92,12 +93,10 @@ test('enseignant : banque en panne injectée, refus visible dans le journal et l
   await expect(page.getByTestId('circuit-BANK_C').getByTestId('circuit-state')).not.toBeEmpty();
 
   // Journal : recherche par transactionId, PAN masqué, code de refus, lien Jaeger
-  await page.getByTestId('nav-journal').click();
-  await page.getByTestId('filter-tx').fill(payment.transactionId);
-  await page.getByTestId('filter-apply').click();
+  const row = await searchJournal(page, payment.transactionId, async (r) => {
+    await expect(r.getByTestId('row-status')).toHaveText('Refusée', SHORT);
+  });
   await expect(page).toHaveURL(new RegExp(`tx=${payment.transactionId}`));
-  const row = page.getByTestId(`journal-row-${payment.transactionId}`);
-  await expect(row.getByTestId('row-status')).toHaveText('Refusée');
   await expect(row.getByTestId('row-outcome')).toContainText('BANQUE_INDISPONIBLE');
   await expect(row.getByTestId('row-amount')).toHaveText(/15,00\s*MAD/);
   await expect(row.getByTestId('row-pan')).toContainText(world.cards['main'].pan.slice(-4));
@@ -150,10 +149,7 @@ test('administrateur : pannes en lecture seule, fichier de compensation produit,
   expect(csv).not.toContain(world.cards['main'].pan);
 
   // Réconciliation chez l'émetteur : déjà lancée par l'annonce Kafka (rejouée), ou en cours (409 → réessayer)
-  for (let attempt = 0; attempt < 10 && !/\/reconciliations\/[0-9a-f-]{36}$/.test(page.url()); attempt++) {
-    await row.getByTestId('file-reconcile').click();
-    await page.waitForURL(/\/reconciliations\/[0-9a-f-]{36}$/, { timeout: 3000 }).catch(() => undefined);
-  }
+  await reconcileFile(page, row);
   await expect(page).toHaveURL(/\/reconciliations\/[0-9a-f-]{36}$/);
   await expect(page.getByTestId('reconciliation-status')).toContainText('Terminée');
   await expect(page.getByTestId('reconciliation-totals')).toBeVisible();
