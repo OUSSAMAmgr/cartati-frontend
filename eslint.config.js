@@ -5,6 +5,10 @@ const angular = require("angular-eslint");
 
 module.exports = tseslint.config(
   {
+    // Clients générés depuis les contrats (scripts/generate-api.sh) : jamais modifiés à la main
+    ignores: ["projects/shared/api/**", "**/*.generated.ts"],
+  },
+  {
     files: ["**/*.ts"],
     extends: [
       eslint.configs.recommended,

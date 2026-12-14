@@ -1,0 +1,13 @@
+export * from './admin.service';
+import { AdminService } from './admin.service';
+export * from './authorizations.service';
+import { AuthorizationsService } from './authorizations.service';
+export * from './captures.service';
+import { CapturesService } from './captures.service';
+export * from './clearing.service';
+import { ClearingService } from './clearing.service';
+export * from './refunds.service';
+import { RefundsService } from './refunds.service';
+export * from './transactions.service';
+import { TransactionsService } from './transactions.service';
+export const APIS = [AdminService, AuthorizationsService, CapturesService, ClearingService, RefundsService, TransactionsService];
