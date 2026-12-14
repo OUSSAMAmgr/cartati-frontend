@@ -13,3 +13,4 @@ test-results/
 out-tsc/
 .DS_Store
 Thumbs.db
+.contracts/
