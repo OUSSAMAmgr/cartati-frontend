@@ -46,3 +46,15 @@ npm run e2e                # Playwright contre la stack de cartati-socle (GATEWA
 - **Montants** : `toCents('12,50')` → `1250` sans aucun float, `formatCents` et pipe `money` (MAD, fr-MA).
 - **Carte** : `isLuhnValid`, `parseExpiry`/`isExpiryValid`, `isCvvValid`, validateurs de formulaire, pipe `maskPan`.
 - **Codes** : `messageForCode`, `REFUSAL_MESSAGES`, `TRANSACTION_STATUS_LABELS`.
+
+## CI et image
+- `.github/workflows/ci.yml` : lint, Jest (couverture), `scripts/check-no-float.sh` (refuse `parseFloat`,
+  `toFixed`, `* 100`… hors tests et code généré), clients régénérés depuis les contrats épinglés et comparés
+  au code versionné, build de la lib puis de chaque application (`scripts/apps.sh`), image GHCR par application
+  sur push (`ghcr.io/<owner>/cartati-<app>:<sha>` et `develop`/`latest`).
+- Image : `docker build --build-arg APP=<application> -t cartati/<application> .` (node 20 → `nginx:1.27-alpine`,
+  non root, port 8080). `docker run -p 4200:8080 -e GATEWAY_URL=http://host.docker.internal:8080 cartati/<application>`.
+  Nginx sert le SPA (repli sur `index.html`, `index.html` jamais en cache, fichiers hashés en cache 1 an) et relaie
+  `/api/` vers `GATEWAY_URL` (lecture 16 s : budget Front→A de 15 s). En-têtes : CSP stricte (aucun script inline ni
+  externe, `connect-src 'self'`, `frame-ancestors 'none'`), `nosniff`, `Referrer-Policy: no-referrer`,
+  `Permissions-Policy` (caméra autorisée pour le scan QR).
