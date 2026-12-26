@@ -232,3 +232,4 @@ d'abord le chemin switch → token-service (budget de 1 s dépassé à froid).
   `/api/` vers `GATEWAY_URL` (lecture 16 s : budget Front→A de 15 s). En-têtes : CSP stricte (aucun script inline ni
   externe, `connect-src 'self'`, `frame-ancestors 'none'`), `nosniff`, `Referrer-Policy: no-referrer`,
   `Permissions-Policy` (caméra autorisée pour le scan QR).
+__
